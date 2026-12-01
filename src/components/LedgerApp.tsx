@@ -15,12 +15,11 @@ import {
   type LedgerSettings,
   type TransactionInput,
 } from "@/lib/validation";
-import type {
-  TransactionDTO,
-  TransactionListResult,
-} from "@/types/ledger";
+import type { TransactionDTO, TransactionListResult } from "@/types/ledger";
 
 const SETTINGS_STORAGE_KEY = "kalyana-kuri-settings-v1";
+const PAGE_SIZE = 25;
+const SEARCH_DEBOUNCE_MS = 350;
 
 interface LedgerAppProps {
   initialAuthenticated: boolean;
@@ -33,10 +32,12 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
   const [items, setItems] = React.useState<TransactionDTO[]>([]);
   const [totalMatching, setTotalMatching] = React.useState(0);
   const [loading, setLoading] = React.useState(false);
+  const [loadingMore, setLoadingMore] = React.useState(false);
   const [errorBanner, setErrorBanner] = React.useState<string | null>(null);
 
-  // Filters
+  // Filters (searchQuery is immediate UI state; debouncedSearch triggers fetch)
   const [searchQuery, setSearchQuery] = React.useState("");
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
   const [bookFilter, setBookFilter] = React.useState<"all" | "1" | "2">("all");
   const [pageFilter, setPageFilter] = React.useState("");
   const [returnedFilter, setReturnedFilter] = React.useState<
@@ -49,6 +50,8 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
   );
   const [formOpen, setFormOpen] = React.useState(false);
   const [editingTx, setEditingTx] = React.useState<TransactionDTO | null>(null);
+
+  const abortRef = React.useRef<AbortController | null>(null);
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
@@ -71,52 +74,92 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
     document.documentElement.setAttribute("data-theme", settings.theme);
   }, [settings.theme]);
 
-  const fetchTransactions = React.useCallback(async () => {
-    if (!authenticated) return;
-    setLoading(true);
-    setErrorBanner(null);
+  // Debounce search input (350ms)
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
-    try {
-      const params = new URLSearchParams();
-      if (searchQuery.trim()) params.set("q", searchQuery.trim());
-      if (bookFilter !== "all") params.set("bookNumber", bookFilter);
-      if (pageFilter.trim()) params.set("pageNumber", pageFilter.trim());
-      params.set("returned", returnedFilter);
-      params.set("limit", "100");
+  const fetchPage = React.useCallback(
+    async (skip: number, append: boolean) => {
+      if (!authenticated) return;
 
-      const res = await fetch(`/api/transactions?${params.toString()}`, {
-        cache: "no-store",
-      });
-
-      if (res.status === 401) {
-        setAuthenticated(false);
-        return;
+      if (!append) {
+        abortRef.current?.abort();
+        abortRef.current = new AbortController();
+        setLoading(true);
+      } else {
+        setLoadingMore(true);
       }
+      setErrorBanner(null);
 
-      const data = (await res.json()) as TransactionListResult & {
-        error?: string;
-      };
-      if (!res.ok) {
-        setErrorBanner(data.error ?? "Failed to load ledger");
-        return;
+      try {
+        const params = new URLSearchParams();
+        if (debouncedSearch) params.set("q", debouncedSearch);
+        if (bookFilter !== "all") params.set("bookNumber", bookFilter);
+        if (pageFilter.trim()) params.set("pageNumber", pageFilter.trim());
+        params.set("returned", returnedFilter);
+        params.set("limit", String(PAGE_SIZE));
+        params.set("skip", String(skip));
+
+        const res = await fetch(`/api/transactions?${params.toString()}`, {
+          cache: "no-store",
+          signal: append ? undefined : abortRef.current?.signal,
+        });
+
+        if (res.status === 401) {
+          setAuthenticated(false);
+          return;
+        }
+
+        const data = (await res.json()) as TransactionListResult & {
+          error?: string;
+        };
+        if (!res.ok) {
+          setErrorBanner(data.error ?? "Failed to load ledger");
+          return;
+        }
+
+        setTotalMatching(data.totalMatching);
+        setItems((prev) => {
+          if (!append) return data.items;
+          const seen = new Set(prev.map((p) => p.id));
+          const fresh = data.items.filter((d) => !seen.has(d.id));
+          return [...prev, ...fresh];
+        });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        setErrorBanner("Unable to reach server. Check your connection.");
+      } finally {
+        if (append) {
+          setLoadingMore(false);
+        } else {
+          setLoading(false);
+        }
       }
+    },
+    [authenticated, debouncedSearch, bookFilter, pageFilter, returnedFilter]
+  );
 
-      setItems(data.items);
-      setTotalMatching(data.totalMatching);
-    } catch {
-      setErrorBanner("Unable to reach server. Check your connection.");
-    } finally {
-      setLoading(false);
-    }
-  }, [authenticated, searchQuery, bookFilter, pageFilter, returnedFilter]);
-
+  // Fetch first page whenever filters or auth change
   React.useEffect(() => {
     if (!authenticated) return;
     const timer = setTimeout(() => {
-      void fetchTransactions();
-    }, 200);
+      void fetchPage(0, false);
+    }, 0);
     return () => clearTimeout(timer);
-  }, [authenticated, fetchTransactions]);
+  }, [authenticated, fetchPage]);
+
+  const hasMore = items.length < totalMatching;
+
+  const handleLoadMore = React.useCallback(() => {
+    if (loading || loadingMore || !hasMore) return;
+    void fetchPage(items.length, true);
+  }, [fetchPage, hasMore, items.length, loading, loadingMore]);
 
   React.useEffect(() => {
     if (!authenticated) return;
@@ -169,7 +212,7 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
       return;
     }
 
-    void fetchTransactions();
+    void fetchPage(0, false);
   };
 
   const handleSaveTransaction = async (
@@ -191,7 +234,7 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
     if (!res.ok) {
       throw new Error(data.error ?? "Failed to save transaction");
     }
-    await fetchTransactions();
+    await fetchPage(0, false);
   };
 
   const handleDeleteTransaction = async (id: string) => {
@@ -200,7 +243,7 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
       const data = (await res.json()) as { error?: string };
       throw new Error(data.error ?? "Failed to delete entry");
     }
-    await fetchTransactions();
+    await fetchPage(0, false);
   };
 
   if (!authenticated) {
@@ -217,7 +260,7 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
               Gift Box
             </h1>
             <p className="text-[11px] text-[var(--text-secondary)]">
-              {totalMatching} {totalMatching === 1 ? "record" : "records"} shown
+              {totalMatching} {totalMatching === 1 ? "record" : "records"} total
             </p>
           </div>
 
@@ -270,7 +313,10 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
               {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery("")}
+                  onClick={() => {
+                    setSearchQuery("");
+                    setDebouncedSearch("");
+                  }}
                   aria-label="Clear search"
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
@@ -348,6 +394,7 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
                 type="button"
                 onClick={() => {
                   setSearchQuery("");
+                  setDebouncedSearch("");
                   setPageFilter("");
                   setBookFilter("all");
                   setReturnedFilter("all");
@@ -377,12 +424,16 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
         <LedgerFeed
           items={items}
           loading={loading}
+          loadingMore={loadingMore}
+          hasMore={hasMore}
+          totalMatching={totalMatching}
           settings={settings}
           onTapStatus={(tx) => setStatusTarget(tx)}
           onTapEdit={(tx) => {
             setEditingTx(tx);
             setFormOpen(true);
           }}
+          onLoadMore={handleLoadMore}
         />
       </main>
 

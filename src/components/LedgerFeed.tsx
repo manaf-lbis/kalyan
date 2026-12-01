@@ -16,9 +16,13 @@ import type { TransactionDTO } from "@/types/ledger";
 interface LedgerFeedProps {
   items: TransactionDTO[];
   loading: boolean;
+  loadingMore: boolean;
+  hasMore: boolean;
+  totalMatching: number;
   settings: LedgerSettings;
   onTapStatus: (tx: TransactionDTO) => void;
   onTapEdit: (tx: TransactionDTO) => void;
+  onLoadMore: () => void;
 }
 
 function getInitials(name: string): string {
@@ -31,11 +35,33 @@ function getInitials(name: string): string {
 export function LedgerFeed({
   items,
   loading,
+  loadingMore,
+  hasMore,
+  totalMatching,
   settings,
   onTapStatus,
   onTapEdit,
+  onLoadMore,
 }: LedgerFeedProps) {
   const isCompact = settings.density === "compact";
+  const sentinelRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasMore || loading || loadingMore) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          onLoadMore();
+        }
+      },
+      { rootMargin: "240px" }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, loading, loadingMore, onLoadMore]);
 
   if (loading && items.length === 0) {
     return (
@@ -289,6 +315,31 @@ export function LedgerFeed({
             })}
           </tbody>
         </table>
+      </div>
+
+      {/* Infinite Scroll Sentinel & Pagination Footer */}
+      <div ref={sentinelRef} className="flex flex-col items-center py-4">
+        {loadingMore && (
+          <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--border-subtle)] border-t-[var(--accent-primary)]" />
+            <span>Loading more entries...</span>
+          </div>
+        )}
+        {!loadingMore && hasMore && (
+          <button
+            type="button"
+            onClick={onLoadMore}
+            className="min-h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted)] cursor-pointer"
+          >
+            Load more ({items.length} of {totalMatching})
+          </button>
+        )}
+        {!loadingMore && !hasMore && items.length > 0 && (
+          <p className="text-[11px] text-[var(--text-secondary)]/70">
+            Showing all {items.length} of {totalMatching}{" "}
+            {totalMatching === 1 ? "entry" : "entries"}
+          </p>
+        )}
       </div>
     </>
   );
