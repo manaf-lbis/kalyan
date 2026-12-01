@@ -1,7 +1,7 @@
 /**
- * Generates a normalized phonetic key for fuzzy Malayalam-English transliteration search.
- * Handles common Kerala name/house-name variations (e.g., Thampi/Tampi, Nair/Nayar,
- * Krishnan/Krishnen, Veedu/Weedu, Kunju/Kunj, Pillai/Pilla, Mohammed/Muhammed).
+ * Generates normalized phonetic + consonant-skeleton keys for fuzzy
+ * Malayalam-English transliteration search across names, house names
+ * (veettuperu), places, and remarks.
  */
 export function buildPhoneticKey(
   name: string,
@@ -13,16 +13,28 @@ export function buildPhoneticKey(
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "");
 
-  const tokens = combined
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean)
-    .map(normalizeMalayalamToken);
+  const rawTokens = combined.split(/[^a-z0-9]+/).filter(Boolean);
+  const expanded = new Set<string>();
 
-  return Array.from(new Set(tokens)).join(" ");
+  for (const token of rawTokens) {
+    const norm = normalizeMalayalamToken(token);
+    if (norm) expanded.add(norm);
+
+    const skeleton = buildConsonantSkeleton(norm);
+    if (skeleton.length >= 2) expanded.add(skeleton);
+  }
+
+  return Array.from(expanded).join(" ");
 }
 
-function normalizeMalayalamToken(token: string): string {
-  let t = token;
+export function normalizeMalayalamToken(token: string): string {
+  let t = token
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]/g, "");
+
+  if (!t) return "";
 
   // Common Malayalam-English digraphs and aspirated consonant normalizations
   t = t
@@ -40,7 +52,7 @@ function normalizeMalayalamToken(token: string): string {
     .replace(/w/g, "v")
     .replace(/z/g, "s");
 
-  // Common vowel cluster normalizations in Kerala names
+  // Common vowel cluster normalizations in Kerala names & house names
   t = t
     .replace(/aa+/g, "a")
     .replace(/ee+|ii+/g, "i")
@@ -48,8 +60,19 @@ function normalizeMalayalamToken(token: string): string {
     .replace(/ai|ei|ay|ey/g, "e")
     .replace(/au|ou/g, "o");
 
-  // Collapse consecutive duplicate characters (e.g., "pillai" -> "pilai", "kutty" -> "kuty")
+  // Collapse consecutive duplicate characters
   t = t.replace(/(.)\1+/g, "$1");
 
   return t;
+}
+
+/**
+ * Strips interior vowels to match heavy spelling variants
+ * (e.g., Mohammed / Muhammed -> mhmd, Palakkad / Palghat -> plkd).
+ */
+export function buildConsonantSkeleton(normalizedToken: string): string {
+  if (normalizedToken.length <= 2) return normalizedToken;
+  const first = normalizedToken[0];
+  const rest = normalizedToken.slice(1).replace(/[aeiou]/g, "");
+  return `${first}${rest}`;
 }

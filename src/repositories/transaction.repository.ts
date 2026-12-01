@@ -1,6 +1,9 @@
 import mongoose from "mongoose";
 import { connectToDatabase } from "@/lib/db";
-import { buildPhoneticKey } from "@/lib/phonetic";
+import {
+  buildConsonantSkeleton,
+  normalizeMalayalamToken,
+} from "@/lib/phonetic";
 import { TransactionModel, type ITransaction } from "@/models/Transaction";
 import type {
   TransactionInput,
@@ -17,6 +20,45 @@ import type { ITransactionRepository } from "./interfaces";
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function scoreTransactionMatch(
+  doc: ITransaction,
+  fullQuery: string,
+  tokens: string[]
+): number {
+  const nameLower = doc.name.toLowerCase();
+  const addrLower = (doc.address ?? "").toLowerCase();
+  const remarksLower = (doc.remarks ?? "").toLowerCase();
+  const phoneticLower = (doc.phoneticKey ?? "").toLowerCase();
+
+  let score = 0;
+
+  if (nameLower === fullQuery) score += 120;
+  else if (nameLower.startsWith(fullQuery)) score += 75;
+  else if (nameLower.includes(fullQuery)) score += 55;
+
+  if (addrLower === fullQuery) score += 100;
+  else if (addrLower.startsWith(fullQuery)) score += 65;
+  else if (addrLower.includes(fullQuery)) score += 45;
+
+  for (const token of tokens) {
+    if (nameLower.includes(token)) score += 30;
+    if (addrLower.includes(token)) score += 25;
+    if (remarksLower.includes(token)) score += 12;
+
+    const norm = normalizeMalayalamToken(token);
+    if (norm && phoneticLower.includes(norm)) score += 18;
+
+    const skel = buildConsonantSkeleton(norm);
+    if (skel.length >= 2 && phoneticLower.includes(skel)) score += 10;
+
+    if (/^\d+$/.test(token) && doc.amount === Number(token)) {
+      score += 20;
+    }
+  }
+
+  return score;
 }
 
 function toTransactionDTO(doc: ITransaction): TransactionDTO {
@@ -59,30 +101,78 @@ export class MongooseTransactionRepository implements ITransactionRepository {
       query.returned = false;
     }
 
-    const searchRaw = String(filters.q ?? "").trim();
-    if (searchRaw.length > 0) {
-      const escaped = escapeRegex(searchRaw);
-      const phoneticQuery = buildPhoneticKey(searchRaw);
-      const orClauses: Array<Record<string, unknown>> = [
-        { name: mongoose.trusted({ $regex: escaped, $options: "i" }) },
-        { address: mongoose.trusted({ $regex: escaped, $options: "i" }) },
-        { remarks: mongoose.trusted({ $regex: escaped, $options: "i" }) },
-      ];
+    const searchRaw = String(filters.q ?? "").trim().toLowerCase();
+    const tokens = searchRaw
+      .split(/\s+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
 
-      if (phoneticQuery.length > 0) {
-        for (const token of phoneticQuery.split(" ")) {
-          if (token.length >= 2) {
-            orClauses.push({
-              phoneticKey: mongoose.trusted({
-                $regex: escapeRegex(token),
-                $options: "i",
-              }),
-            });
-          }
+    if (tokens.length > 0) {
+      const andClauses: Array<Record<string, unknown>> = [];
+
+      for (const token of tokens) {
+        const escaped = escapeRegex(token);
+        const norm = normalizeMalayalamToken(token);
+        const skel = buildConsonantSkeleton(norm);
+
+        const tokenOr: Array<Record<string, unknown>> = [
+          { name: mongoose.trusted({ $regex: escaped, $options: "i" }) },
+          { address: mongoose.trusted({ $regex: escaped, $options: "i" }) },
+          { remarks: mongoose.trusted({ $regex: escaped, $options: "i" }) },
+        ];
+
+        if (norm.length >= 2) {
+          tokenOr.push({
+            phoneticKey: mongoose.trusted({
+              $regex: escapeRegex(norm),
+              $options: "i",
+            }),
+          });
         }
+
+        if (skel.length >= 2 && skel !== norm) {
+          tokenOr.push({
+            phoneticKey: mongoose.trusted({
+              $regex: escapeRegex(skel),
+              $options: "i",
+            }),
+          });
+        }
+
+        if (/^\d+$/.test(token)) {
+          tokenOr.push({ amount: Number(token) });
+        }
+
+        andClauses.push({ $or: tokenOr });
       }
 
-      query.$or = orClauses;
+      query.$and = andClauses;
+    }
+
+    if (tokens.length > 0) {
+      const [candidates, kpi] = await Promise.all([
+        TransactionModel.find(query)
+          .select("+phoneticKey")
+          .sort({ bookNumber: 1, pageNumber: 1, createdAt: -1 })
+          .limit(500)
+          .exec(),
+        this.getKpiSummary(),
+      ]);
+
+      const ranked = candidates
+        .map((doc) => ({
+          doc,
+          score: scoreTransactionMatch(doc, searchRaw, tokens),
+        }))
+        .sort((a, b) => b.score - a.score)
+        .slice(filters.skip, filters.skip + filters.limit)
+        .map((entry) => toTransactionDTO(entry.doc));
+
+      return {
+        items: ranked,
+        totalMatching: candidates.length,
+        kpi,
+      };
     }
 
     const [docs, totalMatching, kpi] = await Promise.all([
