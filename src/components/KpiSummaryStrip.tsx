@@ -12,59 +12,70 @@ interface KpiSummaryStripProps {
 }
 
 export function KpiSummaryStrip({ kpi, settings }: KpiSummaryStripProps) {
-  const returnedPct =
+  const settledPct =
     kpi.totalCount > 0
       ? Math.round((kpi.returnedCount / kpi.totalCount) * 100)
       : 0;
+  const pendingPct = kpi.totalCount > 0 ? 100 - settledPct : 0;
 
   return (
-    <section
-      aria-label="Ledger Summary"
-      className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3"
-    >
-      {/* Total Received (Full-width hero on mobile, 1st col on desktop) */}
-      <div className="col-span-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-xs sm:col-span-1">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]">
-              <ArrowDownLeft className="h-4 w-4" />
-            </span>
-            <span className="text-xs font-medium text-[var(--text-secondary)]">
-              Total Received
+    <section aria-label="Ledger Summary" className="space-y-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {/* Hero Card: Total Received */}
+        <div className="col-span-2 relative overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 sm:col-span-1 sm:p-5">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full opacity-15 blur-2xl"
+            style={{ backgroundColor: "var(--accent-primary)" }}
+          />
+
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]">
+                <ArrowDownLeft className="h-4 w-4" />
+              </span>
+              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                Total Received
+              </span>
+            </div>
+            <span className="rounded-full bg-[var(--bg-muted)] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--text-primary)]">
+              {kpi.totalCount} {kpi.totalCount === 1 ? "entry" : "entries"}
             </span>
           </div>
-          <span className="rounded-full bg-[var(--bg-muted)] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--text-secondary)]">
-            {kpi.totalCount} {kpi.totalCount === 1 ? "entry" : "entries"}
-          </span>
-        </div>
 
-        <p className="mt-3 text-2xl font-bold tracking-tight tabular-nums text-[var(--text-primary)]">
-          {formatCurrency(kpi.totalReceivedAmount, settings.currencyFormat)}
-        </p>
-
-        {/* Settlement progress bar */}
-        <div className="mt-3 space-y-1">
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">
-            <div
-              className="h-full rounded-full transition-all duration-300"
-              style={{
-                width: `${returnedPct}%`,
-                backgroundColor: settings.returnedYesColor,
-              }}
-            />
-          </div>
-          <p className="text-[11px] text-[var(--text-secondary)]">
-            {returnedPct}% settled by count
+          <p className="mt-3 text-3xl font-bold tracking-tight tabular-nums text-[var(--text-primary)]">
+            {formatCurrency(kpi.totalReceivedAmount, settings.currencyFormat)}
           </p>
-        </div>
-      </div>
 
-      {/* Returned */}
-      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-xs">
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-2">
+          <div className="mt-4 space-y-1.5">
+            <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">
+              <div
+                className="h-full transition-all duration-300"
+                style={{
+                  width: `${settledPct}%`,
+                  backgroundColor: settings.returnedYesColor,
+                }}
+              />
+              <div
+                className="h-full transition-all duration-300"
+                style={{
+                  width: `${pendingPct}%`,
+                  backgroundColor: hexToRgba(settings.returnedNoColor, 0.45),
+                }}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
+              <span>{settledPct}% settled</span>
+              <span>{pendingPct}% pending</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Returned Card */}
+        <div className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2">
             <span
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+              className="flex h-8 w-8 items-center justify-center rounded-xl"
               style={{
                 backgroundColor: hexToRgba(settings.returnedYesColor, 0.14),
                 color: settings.returnedYesColor,
@@ -72,33 +83,42 @@ export function KpiSummaryStrip({ kpi, settings }: KpiSummaryStripProps) {
             >
               <CheckCircle2 className="h-4 w-4" />
             </span>
-            <span className="text-xs font-medium text-[var(--text-secondary)]">
-              Returned
+            <span
+              className="rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums"
+              style={{
+                backgroundColor: hexToRgba(settings.returnedYesColor, 0.12),
+                color: settings.returnedYesColor,
+              }}
+            >
+              {settledPct}%
             </span>
           </div>
+
+          <div className="mt-3">
+            <p className="text-xs font-medium text-[var(--text-secondary)]">
+              Returned
+            </p>
+            <p
+              className="mt-1 text-xl font-bold tracking-tight tabular-nums sm:text-2xl"
+              style={{ color: settings.returnedYesColor }}
+            >
+              {formatCurrency(kpi.returnedAmount, settings.currencyFormat)}
+            </p>
+          </div>
+
+          <p className="mt-2 text-xs text-[var(--text-secondary)]">
+            <span className="font-semibold tabular-nums text-[var(--text-primary)]">
+              {kpi.returnedCount}
+            </span>{" "}
+            of {kpi.totalCount} settled
+          </p>
         </div>
 
-        <p
-          className="mt-3 text-xl font-bold tracking-tight tabular-nums sm:text-2xl"
-          style={{ color: settings.returnedYesColor }}
-        >
-          {formatCurrency(kpi.returnedAmount, settings.currencyFormat)}
-        </p>
-
-        <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-          <span className="font-semibold tabular-nums text-[var(--text-primary)]">
-            {kpi.returnedCount}
-          </span>{" "}
-          settled
-        </p>
-      </div>
-
-      {/* Pending Return */}
-      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-xs">
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-2">
+        {/* Pending Card */}
+        <div className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2">
             <span
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+              className="flex h-8 w-8 items-center justify-center rounded-xl"
               style={{
                 backgroundColor: hexToRgba(settings.returnedNoColor, 0.14),
                 color: settings.returnedNoColor,
@@ -106,25 +126,36 @@ export function KpiSummaryStrip({ kpi, settings }: KpiSummaryStripProps) {
             >
               <Clock className="h-4 w-4" />
             </span>
-            <span className="text-xs font-medium text-[var(--text-secondary)]">
-              Pending
+            <span
+              className="rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums"
+              style={{
+                backgroundColor: hexToRgba(settings.returnedNoColor, 0.12),
+                color: settings.returnedNoColor,
+              }}
+            >
+              {pendingPct}%
             </span>
           </div>
+
+          <div className="mt-3">
+            <p className="text-xs font-medium text-[var(--text-secondary)]">
+              Pending Return
+            </p>
+            <p
+              className="mt-1 text-xl font-bold tracking-tight tabular-nums sm:text-2xl"
+              style={{ color: settings.returnedNoColor }}
+            >
+              {formatCurrency(kpi.pendingAmount, settings.currencyFormat)}
+            </p>
+          </div>
+
+          <p className="mt-2 text-xs text-[var(--text-secondary)]">
+            <span className="font-semibold tabular-nums text-[var(--text-primary)]">
+              {kpi.pendingCount}
+            </span>{" "}
+            of {kpi.totalCount} pending
+          </p>
         </div>
-
-        <p
-          className="mt-3 text-xl font-bold tracking-tight tabular-nums sm:text-2xl"
-          style={{ color: settings.returnedNoColor }}
-        >
-          {formatCurrency(kpi.pendingAmount, settings.currencyFormat)}
-        </p>
-
-        <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-          <span className="font-semibold tabular-nums text-[var(--text-primary)]">
-            {kpi.pendingCount}
-          </span>{" "}
-          to return
-        </p>
       </div>
     </section>
   );

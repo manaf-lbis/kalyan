@@ -315,28 +315,48 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
             </div>
           </div>
 
-          {/* Book Filter Pills */}
-          <div className="flex items-center gap-2">
-            {(
-              [
-                { id: "all", label: "All Books" },
-                { id: "1", label: "Book 1" },
-                { id: "2", label: "Book 2" },
-              ] as const
-            ).map((b) => (
+          {/* Book Filter Pills + Clear Filters */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              {(
+                [
+                  { id: "all", label: "All Books" },
+                  { id: "1", label: "Book 1" },
+                  { id: "2", label: "Book 2" },
+                ] as const
+              ).map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => setBookFilter(b.id)}
+                  className={`min-h-9 rounded-xl border px-3 text-xs font-medium transition cursor-pointer ${
+                    bookFilter === b.id
+                      ? "border-[var(--accent-primary)] bg-[var(--accent-primary)]/10 text-[var(--text-primary)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {b.label}
+                </button>
+              ))}
+            </div>
+
+            {(searchQuery ||
+              pageFilter ||
+              bookFilter !== "all" ||
+              returnedFilter !== "all") && (
               <button
-                key={b.id}
                 type="button"
-                onClick={() => setBookFilter(b.id)}
-                className={`min-h-9 rounded-xl border px-3 text-xs font-medium transition cursor-pointer ${
-                  bookFilter === b.id
-                    ? "border-[var(--accent-primary)] bg-[var(--accent-primary)]/10 text-[var(--text-primary)]"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
+                onClick={() => {
+                  setSearchQuery("");
+                  setPageFilter("");
+                  setBookFilter("all");
+                  setReturnedFilter("all");
+                }}
+                className="min-h-9 rounded-xl px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)] cursor-pointer"
               >
-                {b.label}
+                Reset filters
               </button>
-            ))}
+            )}
           </div>
         </section>
 
