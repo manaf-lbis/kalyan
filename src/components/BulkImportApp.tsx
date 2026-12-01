@@ -11,8 +11,6 @@ import {
   CheckCircle2,
   Copy,
   FileJson,
-  MapPin,
-  Pencil,
   Save,
   Sparkles,
   Trash2,
@@ -23,8 +21,7 @@ import {
 import { PinLockScreen } from "@/components/PinLockScreen";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet } from "@/components/ui/sheet";
-import { formatCurrency, hexToRgba } from "@/lib/format";
+import { formatCurrency } from "@/lib/format";
 import {
   BulkStagingItemSchema,
   DEFAULT_SETTINGS,
@@ -107,222 +104,6 @@ function validateStagedRow(
   return { ...row, errors, validData: null };
 }
 
-interface RowEditorSheetProps {
-  row: StagedRow | null;
-  onClose: () => void;
-  onSave: (updated: StagedRow) => void;
-  onDelete: (rowId: string) => void;
-}
-
-function RowEditorSheet({
-  row,
-  onClose,
-  onSave,
-  onDelete,
-}: RowEditorSheetProps) {
-  const [name, setName] = React.useState(row?.name ?? "");
-  const [address, setAddress] = React.useState(row?.address ?? "");
-  const [amount, setAmount] = React.useState(row?.amount ?? "");
-  const [bookNumber, setBookNumber] = React.useState(row?.bookNumber ?? "1");
-  const [pageNumber, setPageNumber] = React.useState(row?.pageNumber ?? "1");
-  const [remarks, setRemarks] = React.useState(row?.remarks ?? "");
-  const [returned, setReturned] = React.useState(row?.returned ?? false);
-  const [returnedAmount, setReturnedAmount] = React.useState(
-    row?.returnedAmount ?? "0"
-  );
-
-  if (!row) return null;
-
-  const previewValidated = validateStagedRow({
-    rowId: row.rowId,
-    name,
-    address,
-    amount,
-    bookNumber,
-    pageNumber,
-    remarks,
-    returned,
-    returnedAmount,
-  });
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSave(previewValidated);
-    onClose();
-  };
-
-  return (
-    <Sheet
-      open={Boolean(row)}
-      onClose={onClose}
-      title="Edit Entry"
-      subtitle="Fix details visually without editing JSON"
-    >
-      <form onSubmit={handleSubmit} className="space-y-3.5">
-        <div className="space-y-1">
-          <label className="text-xs font-medium text-[var(--text-secondary)]">
-            Name *
-          </label>
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Full name"
-            maxLength={120}
-          />
-          {previewValidated.errors.name && (
-            <p className="text-[11px] font-medium text-red-600 dark:text-red-400">
-              {previewValidated.errors.name}
-            </p>
-          )}
-        </div>
-
-        <div className="space-y-1">
-          <label className="text-xs font-medium text-[var(--text-secondary)]">
-            House Name / Place (Veettuperu)
-          </label>
-          <Input
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            placeholder="House name, place"
-            maxLength={200}
-          />
-          {previewValidated.errors.address && (
-            <p className="text-[11px] font-medium text-red-600 dark:text-red-400">
-              {previewValidated.errors.address}
-            </p>
-          )}
-        </div>
-
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">
-              Amount (₹) *
-            </label>
-            <Input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-            {previewValidated.errors.amount && (
-              <p className="text-[11px] font-medium text-red-600 dark:text-red-400">
-                {previewValidated.errors.amount}
-              </p>
-            )}
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">
-              Book *
-            </label>
-            <div className="flex min-h-11 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1">
-              {(["1", "2"] as const).map((b) => (
-                <button
-                  key={b}
-                  type="button"
-                  onClick={() => setBookNumber(b)}
-                  className={`flex-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                    bookNumber === b
-                      ? "bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
-                      : "text-[var(--text-secondary)]"
-                  }`}
-                >
-                  B{b}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">
-              Page # *
-            </label>
-            <Input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              value={pageNumber}
-              onChange={(e) => setPageNumber(e.target.value)}
-            />
-            {previewValidated.errors.pageNumber && (
-              <p className="text-[11px] font-medium text-red-600 dark:text-red-400">
-                {previewValidated.errors.pageNumber}
-              </p>
-            )}
-          </div>
-        </div>
-
-        <div className="space-y-1">
-          <label className="text-xs font-medium text-[var(--text-secondary)]">
-            Remarks
-          </label>
-          <Input
-            value={remarks}
-            onChange={(e) => setRemarks(e.target.value)}
-            placeholder="Optional remarks"
-            maxLength={300}
-          />
-        </div>
-
-        <label className="flex min-h-11 cursor-pointer items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2">
-          <span className="text-sm font-medium text-[var(--text-primary)]">
-            Already Returned?
-          </span>
-          <input
-            type="checkbox"
-            checked={returned}
-            onChange={(e) => {
-              const checked = e.target.checked;
-              setReturned(checked);
-              if (checked && (returnedAmount === "" || returnedAmount === "0")) {
-                setReturnedAmount(amount || "0");
-              }
-            }}
-            className="h-5 w-5 accent-[var(--accent-primary)]"
-          />
-        </label>
-
-        {returned && (
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">
-              Returned Amount (₹)
-            </label>
-            <Input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              value={returnedAmount}
-              onChange={(e) => setReturnedAmount(e.target.value)}
-            />
-          </div>
-        )}
-
-        <div className="flex items-center justify-between gap-2 pt-2">
-          <Button
-            type="button"
-            variant="danger"
-            size="sm"
-            onClick={() => {
-              onDelete(row.rowId);
-              onClose();
-            }}
-          >
-            <Trash2 className="h-4 w-4" />
-            Remove
-          </Button>
-          <div className="flex gap-2">
-            <Button type="button" variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit">Apply Fix</Button>
-          </div>
-        </div>
-      </form>
-    </Sheet>
-  );
-}
-
 interface BulkImportAppProps {
   initialAuthenticated: boolean;
 }
@@ -339,8 +120,6 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
   const [copied, setCopied] = React.useState(false);
 
   const [filterMode, setFilterMode] = React.useState<"all" | "errors">("all");
-  const [editingRow, setEditingRow] = React.useState<StagedRow | null>(null);
-  const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [draftSavedAt, setDraftSavedAt] = React.useState<string | null>(null);
 
@@ -576,10 +355,33 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
     }
   };
 
-  const handleSaveRowFix = (updated: StagedRow) => {
-    const nextRows = rows.map((r) => (r.rowId === updated.rowId ? updated : r));
-    setRows(nextRows);
-    persistDraft(nextRows, rawJson, defaultBook, defaultPage);
+  const updateRowField = (
+    rowId: string,
+    field:
+      | "name"
+      | "address"
+      | "amount"
+      | "bookNumber"
+      | "pageNumber"
+      | "remarks"
+      | "returned"
+      | "returnedAmount",
+    value: string | boolean
+  ) => {
+    setRows((prev) =>
+      prev.map((r) => {
+        if (r.rowId !== rowId) return r;
+        const nextRow = { ...r, [field]: value };
+        if (
+          field === "returned" &&
+          value === true &&
+          (nextRow.returnedAmount === "" || nextRow.returnedAmount === "0")
+        ) {
+          nextRow.returnedAmount = nextRow.amount || "0";
+        }
+        return validateStagedRow(nextRow);
+      })
+    );
   };
 
   const handleDeleteRow = (rowId: string) => {
@@ -600,9 +402,6 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
     .map((r) => r.validData)
     .filter((v): v is TransactionInput => v !== null);
   const batchTotal = validItems.reduce((sum, item) => sum + item.amount, 0);
-  const book1Count = validItems.filter((i) => i.bookNumber === 1).length;
-  const book2Count = validItems.filter((i) => i.bookNumber === 2).length;
-  const returnedCount = validItems.filter((i) => i.returned).length;
 
   const visibleRows = filterMode === "errors" ? invalidRows : rows;
 
@@ -616,7 +415,6 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
         setParseError(
           `Row ${i + 1} failed client verification: ${check.error.issues[0]?.message ?? "Invalid data"}`
         );
-        setConfirmOpen(false);
         return;
       }
       verifiedItems.push(check.data);
@@ -627,7 +425,6 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
       setParseError(
         "Batch exceeds 512 KB size limit. Split into smaller batches."
       );
-      setConfirmOpen(false);
       return;
     }
 
@@ -648,11 +445,9 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
           ? ` (${data.details[0].path}: ${data.details[0].message})`
           : "";
         setParseError((data.error ?? "Bulk import failed") + detailMsg);
-        setConfirmOpen(false);
         return;
       }
 
-      setConfirmOpen(false);
       setRawJson("");
       setRows([]);
       persistDraft([], "", defaultBook, defaultPage);
@@ -664,7 +459,6 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
       });
     } catch {
       setParseError("Network error while committing batch.");
-      setConfirmOpen(false);
     } finally {
       setSubmitting(false);
     }
@@ -695,8 +489,8 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-2.5">
             <Link
-              href="/profile"
-              aria-label="Back to Profile"
+              href="/"
+              aria-label="Back to Ledger"
               className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
             >
               <ArrowLeft className="h-5 w-5" />
@@ -706,7 +500,7 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
                 Bulk Import
               </h1>
               <p className="text-[11px] text-[var(--text-secondary)]">
-                Paste JSON, save draft, preview & fix visually
+                Paste JSON, save draft & edit directly inline
               </p>
             </div>
           </div>
@@ -755,7 +549,7 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
           </div>
         )}
 
-        {/* Step 1: Paste JSON + Save Draft Next to It */}
+        {/* Paste JSON + Save Draft Next to It */}
         <section className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <Button
@@ -831,7 +625,6 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
             </div>
           </div>
 
-          {/* JSON Paste + Save Draft Side-by-Side */}
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
             <textarea
               value={rawJson}
@@ -891,7 +684,7 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
           )}
         </section>
 
-        {/* Step 2: Visual Preview & Mistake Editor (No Raw JSON Editing) */}
+        {/* Direct Inline Editable Preview Cards */}
         {rows.length > 0 && (
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3">
@@ -910,8 +703,7 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
                   <span className="inline-flex items-center gap-1 rounded-full bg-red-500/12 px-2.5 py-0.5 font-semibold text-red-600 dark:text-red-400">
                     <AlertCircle className="h-3 w-3" />
                     {invalidRows.length}{" "}
-                    {invalidRows.length === 1 ? "mistake" : "mistakes"} — tap
-                    card to fix
+                    {invalidRows.length === 1 ? "mistake" : "mistakes"}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 font-semibold text-emerald-600 dark:text-emerald-400">
@@ -949,87 +741,190 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
               )}
             </div>
 
-            {/* Visual Preview Cards */}
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {visibleRows.map((row) => {
                 const hasError = !row.validData;
-                const firstError = Object.values(row.errors)[0];
-                const badgeColor = hasError
-                  ? "#ef4444"
-                  : row.returned
-                    ? settings.returnedYesColor
-                    : settings.returnedNoColor;
 
                 return (
                   <div
                     key={row.rowId}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setEditingRow(row)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        setEditingRow(row);
-                      }
-                    }}
-                    className={`cursor-pointer rounded-2xl border p-3.5 transition hover:shadow-sm active:scale-[0.99] ${
+                    className={`space-y-2.5 rounded-2xl border p-3.5 ${
                       hasError
                         ? "border-red-500/60 bg-red-500/5"
                         : "border-[var(--border-subtle)] bg-[var(--bg-card)]"
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <h3 className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                            {row.name || "(Missing name)"}
-                          </h3>
-                          <span className="shrink-0 rounded-md bg-[var(--bg-muted)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--text-secondary)]">
-                            B{row.bookNumber || "?"}·p.{row.pageNumber || "?"}
-                          </span>
-                        </div>
-
-                        {row.address && (
-                          <p className="mt-1 flex items-center gap-1 truncate text-xs text-[var(--text-secondary)]">
-                            <MapPin className="h-3 w-3 shrink-0 opacity-70" />
-                            <span className="truncate">{row.address}</span>
+                    {/* Row 1: Name + Remove */}
+                    <div className="flex items-start gap-2">
+                      <div className="flex-1 space-y-1">
+                        <input
+                          value={row.name}
+                          onChange={(e) =>
+                            updateRowField(row.rowId, "name", e.target.value)
+                          }
+                          placeholder="Name *"
+                          className={`min-h-9 w-full rounded-xl border px-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/40 ${
+                            row.errors.name
+                              ? "border-red-500 bg-red-500/10 text-red-700 dark:text-red-300"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-muted)]/40 text-[var(--text-primary)]"
+                          }`}
+                        />
+                        {row.errors.name && (
+                          <p className="text-[11px] font-medium text-red-600 dark:text-red-400">
+                            {row.errors.name}
                           </p>
                         )}
                       </div>
 
-                      <span className="shrink-0 text-base font-bold tabular-nums text-[var(--text-primary)]">
-                        {row.amount !== ""
-                          ? formatCurrency(
-                              Number(row.amount) || 0,
-                              settings.currencyFormat
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteRow(row.rowId)}
+                        aria-label="Remove row"
+                        className="flex min-h-9 min-w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-red-500/10 hover:text-red-600 cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    {/* Row 2: Address */}
+                    <input
+                      value={row.address}
+                      onChange={(e) =>
+                        updateRowField(row.rowId, "address", e.target.value)
+                      }
+                      placeholder="House name / place"
+                      className={`min-h-9 w-full rounded-xl border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/40 ${
+                        row.errors.address
+                          ? "border-red-500 bg-red-500/10"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-muted)]/30 text-[var(--text-primary)]"
+                      }`}
+                    />
+
+                    {/* Row 3: Amount, Book, Page # */}
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="space-y-0.5">
+                        <span className="text-[10px] font-medium uppercase text-[var(--text-secondary)]">
+                          Amount (₹) *
+                        </span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          value={row.amount}
+                          onChange={(e) =>
+                            updateRowField(row.rowId, "amount", e.target.value)
+                          }
+                          className={`min-h-9 w-full rounded-xl border px-2.5 text-xs font-bold tabular-nums focus:outline-none ${
+                            row.errors.amount
+                              ? "border-red-500 bg-red-500/10 text-red-700 dark:text-red-300"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-muted)]/40 text-[var(--text-primary)]"
+                          }`}
+                        />
+                      </div>
+
+                      <div className="space-y-0.5">
+                        <span className="text-[10px] font-medium uppercase text-[var(--text-secondary)]">
+                          Book *
+                        </span>
+                        <div className="flex min-h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/30 p-0.5">
+                          {(["1", "2"] as const).map((b) => (
+                            <button
+                              key={b}
+                              type="button"
+                              onClick={() =>
+                                updateRowField(row.rowId, "bookNumber", b)
+                              }
+                              className={`flex-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                                row.bookNumber === b
+                                  ? "bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
+                                  : "text-[var(--text-secondary)]"
+                              }`}
+                            >
+                              B{b}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-0.5">
+                        <span className="text-[10px] font-medium uppercase text-[var(--text-secondary)]">
+                          Page # *
+                        </span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          value={row.pageNumber}
+                          onChange={(e) =>
+                            updateRowField(
+                              row.rowId,
+                              "pageNumber",
+                              e.target.value
                             )
-                          : "—"}
-                      </span>
+                          }
+                          className={`min-h-9 w-full rounded-xl border px-2.5 text-xs tabular-nums focus:outline-none ${
+                            row.errors.pageNumber
+                              ? "border-red-500 bg-red-500/10 text-red-700 dark:text-red-300"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-muted)]/40 text-[var(--text-primary)]"
+                          }`}
+                        />
+                      </div>
                     </div>
 
-                    <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)]/60 pt-2">
-                      {hasError ? (
-                        <span className="flex items-center gap-1 text-[11px] font-semibold text-red-600 dark:text-red-400">
-                          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                          {firstError ?? "Tap to fix"}
-                        </span>
-                      ) : (
-                        <span
-                          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                          style={{
-                            backgroundColor: hexToRgba(badgeColor, 0.14),
-                            color: badgeColor,
-                          }}
-                        >
-                          {row.returned ? "Yes · Returned" : "No · Pending"}
-                        </span>
-                      )}
+                    {/* Row 4: Remarks + Returned Toggle */}
+                    <div className="flex items-center gap-2">
+                      <input
+                        value={row.remarks}
+                        onChange={(e) =>
+                          updateRowField(row.rowId, "remarks", e.target.value)
+                        }
+                        placeholder="Remarks"
+                        className="min-h-9 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/30 px-3 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/40"
+                      />
 
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-secondary)]">
-                        <Pencil className="h-3 w-3" />
-                        Edit
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateRowField(row.rowId, "returned", !row.returned)
+                        }
+                        className="min-h-9 shrink-0 rounded-xl border border-[var(--border-subtle)] px-2.5 text-[11px] font-semibold transition cursor-pointer"
+                        style={
+                          row.returned
+                            ? {
+                                backgroundColor: settings.returnedYesColor,
+                                color: "#ffffff",
+                                borderColor: "transparent",
+                              }
+                            : {
+                                color: settings.returnedNoColor,
+                              }
+                        }
+                      >
+                        {row.returned ? "Returned" : "Pending"}
+                      </button>
                     </div>
+
+                    {row.returned && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] text-[var(--text-secondary)]">
+                          Returned ₹:
+                        </span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          value={row.returnedAmount}
+                          onChange={(e) =>
+                            updateRowField(
+                              row.rowId,
+                              "returnedAmount",
+                              e.target.value
+                            )
+                          }
+                          className="min-h-8 w-28 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-muted)]/40 px-2.5 text-xs font-semibold tabular-nums text-[var(--text-primary)]"
+                        />
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1039,13 +934,16 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
               <Button
                 type="button"
                 size="lg"
-                disabled={rows.length === 0 || invalidRows.length > 0}
-                onClick={() => setConfirmOpen(true)}
+                disabled={
+                  rows.length === 0 || invalidRows.length > 0 || submitting
+                }
+                onClick={() => void handleCommit()}
                 className="w-full sm:w-auto"
               >
                 <Upload className="h-4 w-4" />
-                Review & Save ({validItems.length}{" "}
-                {validItems.length === 1 ? "Entry" : "Entries"})
+                {submitting
+                  ? "Saving..."
+                  : `Save ${validItems.length} ${validItems.length === 1 ? "Entry" : "Entries"}`}
               </Button>
             </div>
           </section>
@@ -1078,89 +976,6 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
           </Link>
         </div>
       </nav>
-
-      {/* Visual Row Mistake Editor Sheet */}
-      <RowEditorSheet
-        key={editingRow?.rowId ?? "none"}
-        row={editingRow}
-        onClose={() => setEditingRow(null)}
-        onSave={handleSaveRowFix}
-        onDelete={handleDeleteRow}
-      />
-
-      {/* Step 3: Final Save Preview Confirmation Sheet */}
-      <Sheet
-        open={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
-        title="Confirm Bulk Save"
-        subtitle="Final preview before writing to your ledger"
-      >
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/40 p-3">
-              <p className="text-[11px] font-medium text-[var(--text-secondary)]">
-                Total Entries
-              </p>
-              <p className="mt-1 text-xl font-bold tabular-nums text-[var(--text-primary)]">
-                {validItems.length}
-              </p>
-            </div>
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/40 p-3">
-              <p className="text-[11px] font-medium text-[var(--text-secondary)]">
-                Total Amount
-              </p>
-              <p className="mt-1 text-xl font-bold tabular-nums text-[var(--text-primary)]">
-                {formatCurrency(batchTotal, settings.currencyFormat)}
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-1.5 rounded-xl border border-[var(--border-subtle)] p-3 text-xs text-[var(--text-secondary)]">
-            <div className="flex justify-between">
-              <span>Book 1 entries</span>
-              <strong className="tabular-nums text-[var(--text-primary)]">
-                {book1Count}
-              </strong>
-            </div>
-            <div className="flex justify-between">
-              <span>Book 2 entries</span>
-              <strong className="tabular-nums text-[var(--text-primary)]">
-                {book2Count}
-              </strong>
-            </div>
-            <div className="flex justify-between">
-              <span>Already returned</span>
-              <strong className="tabular-nums text-[var(--text-primary)]">
-                {returnedCount}
-              </strong>
-            </div>
-            <div className="flex justify-between">
-              <span>Pending return</span>
-              <strong className="tabular-nums text-[var(--text-primary)]">
-                {validItems.length - returnedCount}
-              </strong>
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-1">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setConfirmOpen(false)}
-            >
-              Back
-            </Button>
-            <Button
-              type="button"
-              disabled={submitting}
-              onClick={() => void handleCommit()}
-            >
-              <Upload className="h-4 w-4" />
-              {submitting ? "Saving..." : "Confirm & Save"}
-            </Button>
-          </div>
-        </div>
-      </Sheet>
     </div>
   );
 }
