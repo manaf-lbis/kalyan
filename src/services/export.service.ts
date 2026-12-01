@@ -30,6 +30,7 @@ export class ExportService {
   async exportAsCsv(): Promise<string> {
     const records = await this.repo.findAllForExport();
     const headers = [
+      "Book Number",
       "Page Number",
       "Name",
       "Address",
@@ -41,6 +42,7 @@ export class ExportService {
 
     const rows = records.map((r: TransactionDTO) =>
       [
+        escapeCsvCell(r.bookNumber),
         escapeCsvCell(r.pageNumber),
         escapeCsvCell(r.name),
         escapeCsvCell(r.address),

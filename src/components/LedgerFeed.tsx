@@ -78,7 +78,7 @@ export function LedgerFeed({
                       {tx.name}
                     </h3>
                     <span className="shrink-0 rounded-md bg-[var(--bg-muted)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--text-secondary)]">
-                      p.{tx.pageNumber}
+                      B{tx.bookNumber}·p.{tx.pageNumber}
                     </span>
                   </div>
 
@@ -133,7 +133,7 @@ export function LedgerFeed({
         <table className="w-full border-collapse text-left text-sm">
           <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 text-xs font-medium uppercase tracking-wider text-[var(--text-secondary)]">
             <tr>
-              <th className="w-16 px-4 py-3">Page</th>
+              <th className="w-24 px-4 py-3">Book / Pg</th>
               <th className="px-4 py-3">Name & House</th>
               <th className="px-4 py-3">Remarks</th>
               <th className="px-4 py-3 text-right">Amount</th>
@@ -161,7 +161,7 @@ export function LedgerFeed({
                       borderLeftColor: badgeColor,
                     }}
                   >
-                    #{tx.pageNumber}
+                    B{tx.bookNumber} · #{tx.pageNumber}
                   </td>
                   <td className={isCompact ? "px-4 py-2" : "px-4 py-3.5"}>
                     <p className="font-semibold text-[var(--text-primary)]">

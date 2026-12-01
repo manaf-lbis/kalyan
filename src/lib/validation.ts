@@ -19,6 +19,12 @@ export const TransactionInputSchema = z.strictObject({
     .finite("Amount must be a valid number")
     .min(0, "Amount cannot be negative")
     .max(100_000_000, "Amount exceeds maximum limit"),
+  bookNumber: z.coerce
+    .number()
+    .int("Book number must be 1 or 2")
+    .min(1, "Book number must be 1 or 2")
+    .max(2, "Book number must be 1 or 2")
+    .default(1),
   pageNumber: z.coerce
     .number()
     .int("Page number must be a whole integer")
@@ -39,6 +45,7 @@ export const TransactionUpdateSchema = z
     name: z.string().trim().min(1).max(120).optional(),
     address: z.string().trim().max(200).optional(),
     amount: z.coerce.number().finite().min(0).max(100_000_000).optional(),
+    bookNumber: z.coerce.number().int().min(1).max(2).optional(),
     pageNumber: z.coerce.number().int().min(1).max(100_000).optional(),
     remarks: z.string().trim().max(300).optional(),
     returned: z.boolean().optional(),
@@ -57,6 +64,7 @@ export const BulkStagingItemSchema = z.strictObject({
   name: z.string().trim().min(1, "Name is required").max(120),
   address: z.string().trim().max(200).optional().default(""),
   amount: z.coerce.number().finite().min(0, "Amount >= 0").max(100_000_000),
+  bookNumber: z.coerce.number().int().min(1).max(2).optional(),
   pageNumber: z.coerce.number().int().min(1).max(100_000).optional(),
   remarks: z.string().trim().max(300).optional().default(""),
   returned: z.boolean().optional().default(false),
@@ -75,6 +83,7 @@ export const BulkUndoPayloadSchema = z.strictObject({
 
 export const SearchQuerySchema = z.strictObject({
   q: z.string().trim().max(120).optional().default(""),
+  bookNumber: z.coerce.number().int().min(1).max(2).optional(),
   pageNumber: z.coerce.number().int().min(1).max(100_000).optional(),
   returned: z.enum(["all", "true", "false"]).optional().default("all"),
   limit: z.coerce.number().int().min(1).max(200).optional().default(50),

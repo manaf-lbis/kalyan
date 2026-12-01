@@ -1,25 +1,15 @@
 "use client";
 
 import * as React from "react";
-import {
-  FileJson,
-  Plus,
-  Search,
-  Settings2,
-  SlidersHorizontal,
-  Undo2,
-  X,
-} from "lucide-react";
-import { BulkPasteSheet } from "@/components/BulkPasteSheet";
+import Link from "next/link";
+import { Plus, Search, User, X } from "lucide-react";
 import { KpiSummaryStrip } from "@/components/KpiSummaryStrip";
 import { LedgerFeed } from "@/components/LedgerFeed";
 import { PinLockScreen } from "@/components/PinLockScreen";
 import { ReturnToggleSheet } from "@/components/ReturnToggleSheet";
-import { SettingsSheet } from "@/components/SettingsSheet";
 import { TransactionFormSheet } from "@/components/TransactionFormSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { formatCurrency } from "@/lib/format";
 import {
   DEFAULT_SETTINGS,
   SettingsSchema,
@@ -27,7 +17,6 @@ import {
   type TransactionInput,
 } from "@/lib/validation";
 import type {
-  BulkInsertResult,
   LedgerKpiSummary,
   TransactionDTO,
   TransactionListResult,
@@ -60,6 +49,7 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
 
   // Filters
   const [searchQuery, setSearchQuery] = React.useState("");
+  const [bookFilter, setBookFilter] = React.useState<"all" | "1" | "2">("all");
   const [pageFilter, setPageFilter] = React.useState("");
   const [returnedFilter, setReturnedFilter] = React.useState<
     "all" | "false" | "true"
@@ -71,18 +61,7 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
   );
   const [formOpen, setFormOpen] = React.useState(false);
   const [editingTx, setEditingTx] = React.useState<TransactionDTO | null>(null);
-  const [bulkOpen, setBulkOpen] = React.useState(false);
-  const [settingsOpen, setSettingsOpen] = React.useState(false);
 
-  // 30-second Batch Undo Toast
-  const [undoBanner, setUndoBanner] = React.useState<{
-    batchId: string;
-    insertedCount: number;
-    totalAmount: number;
-    secondsLeft: number;
-  } | null>(null);
-
-  // Load settings from localStorage asynchronously on mount
   React.useEffect(() => {
     const timer = setTimeout(() => {
       try {
@@ -104,20 +83,6 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
     document.documentElement.setAttribute("data-theme", settings.theme);
   }, [settings.theme]);
 
-  const handleSettingsChange = React.useCallback((next: LedgerSettings) => {
-    setSettings(next);
-    try {
-      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore storage quota errors
-    }
-    void fetch("/api/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(next),
-    }).catch(() => {});
-  }, []);
-
   const fetchTransactions = React.useCallback(async () => {
     if (!authenticated) return;
     setLoading(true);
@@ -126,6 +91,7 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
     try {
       const params = new URLSearchParams();
       if (searchQuery.trim()) params.set("q", searchQuery.trim());
+      if (bookFilter !== "all") params.set("bookNumber", bookFilter);
       if (pageFilter.trim()) params.set("pageNumber", pageFilter.trim());
       params.set("returned", returnedFilter);
       params.set("limit", "100");
@@ -155,9 +121,8 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
     } finally {
       setLoading(false);
     }
-  }, [authenticated, searchQuery, pageFilter, returnedFilter]);
+  }, [authenticated, searchQuery, bookFilter, pageFilter, returnedFilter]);
 
-  // Debounced fetch when filters or auth change
   React.useEffect(() => {
     if (!authenticated) return;
     const timer = setTimeout(() => {
@@ -166,7 +131,6 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
     return () => clearTimeout(timer);
   }, [authenticated, fetchTransactions]);
 
-  // Sync server settings once unlocked
   React.useEffect(() => {
     if (!authenticated) return;
     void fetch("/api/settings", { cache: "no-store" })
@@ -190,19 +154,6 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
       .catch(() => {});
   }, [authenticated]);
 
-  // 30-second countdown for Batch Undo banner
-  React.useEffect(() => {
-    if (!undoBanner) return;
-    const timer = setTimeout(() => {
-      setUndoBanner((prev) =>
-        prev && prev.secondsLeft > 1
-          ? { ...prev, secondsLeft: prev.secondsLeft - 1 }
-          : null
-      );
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [undoBanner]);
-
   const handleOptimisticReturnToggle = async (
     tx: TransactionDTO,
     returned: boolean,
@@ -211,7 +162,6 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
     const prevItems = items;
     const prevKpi = kpi;
 
-    // Optimistic update
     setItems((curr) =>
       curr.map((item) =>
         item.id === tx.id ? { ...item, returned, remarks } : item
@@ -284,39 +234,6 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
     await fetchTransactions();
   };
 
-  const handleBulkCommitted = (result: BulkInsertResult) => {
-    setUndoBanner({
-      batchId: result.batchId,
-      insertedCount: result.insertedCount,
-      totalAmount: result.totalAmount,
-      secondsLeft: 30,
-    });
-    void fetchTransactions();
-  };
-
-  const handleUndoBatch = async () => {
-    if (!undoBanner) return;
-    const batchId = undoBanner.batchId;
-    setUndoBanner(null);
-
-    const res = await fetch("/api/transactions/bulk", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ batchId }),
-    });
-
-    if (!res.ok) {
-      setErrorBanner("Failed to undo batch.");
-    }
-    await fetchTransactions();
-  };
-
-  const handleLockWorkspace = async () => {
-    await fetch("/api/auth/pin", { method: "DELETE" });
-    setSettingsOpen(false);
-    setAuthenticated(false);
-  };
-
   if (!authenticated) {
     return <PinLockScreen onUnlocked={() => setAuthenticated(true)} />;
   }
@@ -339,14 +256,6 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
           <div className="hidden items-center gap-2 md:flex">
             <Button
               type="button"
-              variant="outline"
-              onClick={() => setBulkOpen(true)}
-            >
-              <FileJson className="h-4 w-4" />
-              Bulk JSON Paste
-            </Button>
-            <Button
-              type="button"
               onClick={() => {
                 setEditingTx(null);
                 setFormOpen(true);
@@ -355,28 +264,24 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
               <Plus className="h-4 w-4" />
               Add Entry
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Settings"
-              onClick={() => setSettingsOpen(true)}
+            <Link
+              href="/profile"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
             >
-              <Settings2 className="h-5 w-5" />
-            </Button>
+              <User className="h-4 w-4" />
+              Profile & Bulk
+            </Link>
           </div>
 
-          {/* Mobile Settings Icon */}
+          {/* Mobile Profile Link */}
           <div className="flex items-center md:hidden">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Customize & Settings"
-              onClick={() => setSettingsOpen(true)}
+            <Link
+              href="/profile"
+              aria-label="Profile, Bulk Entry & Settings"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
             >
-              <SlidersHorizontal className="h-5 w-5" />
-            </Button>
+              <User className="h-5 w-5" />
+            </Link>
           </div>
         </div>
       </header>
@@ -386,60 +291,86 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
         <KpiSummaryStrip kpi={kpi} settings={settings} />
 
         {/* Search & Filter Controls */}
-        <section className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search name, veettuperu, remarks (fuzzy)..."
-              className="pl-10 pr-9"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
+        <section className="space-y-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search name, veettuperu, remarks (fuzzy)..."
+                className="pl-10 pr-9"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                value={pageFilter}
+                onChange={(e) => setPageFilter(e.target.value)}
+                placeholder="Pg #"
+                className="w-20"
+              />
+
+              <div className="flex flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1 sm:flex-initial">
+                {(
+                  [
+                    { id: "all", label: "All" },
+                    { id: "false", label: "Pending" },
+                    { id: "true", label: "Returned" },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setReturnedFilter(tab.id)}
+                    className={`min-h-9 flex-1 rounded-lg px-3 text-xs font-medium transition cursor-pointer sm:flex-initial ${
+                      returnedFilter === tab.id
+                        ? "bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
+                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
+          {/* Book Filter Pills */}
           <div className="flex items-center gap-2">
-            <Input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              value={pageFilter}
-              onChange={(e) => setPageFilter(e.target.value)}
-              placeholder="Pg #"
-              className="w-20"
-            />
-
-            <div className="flex flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1 sm:flex-initial">
-              {(
-                [
-                  { id: "all", label: "All" },
-                  { id: "false", label: "Pending" },
-                  { id: "true", label: "Returned" },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setReturnedFilter(tab.id)}
-                  className={`min-h-9 flex-1 rounded-lg px-3 text-xs font-medium transition cursor-pointer sm:flex-initial ${
-                    returnedFilter === tab.id
-                      ? "bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
-                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+            {(
+              [
+                { id: "all", label: "All Books" },
+                { id: "1", label: "Book 1" },
+                { id: "2", label: "Book 2" },
+              ] as const
+            ).map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => setBookFilter(b.id)}
+                className={`min-h-9 rounded-xl border px-3 text-xs font-medium transition cursor-pointer ${
+                  bookFilter === b.id
+                    ? "border-[var(--accent-primary)] bg-[var(--accent-primary)]/10 text-[var(--text-primary)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {b.label}
+              </button>
+            ))}
           </div>
         </section>
 
@@ -469,45 +400,19 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
         />
       </main>
 
-      {/* 30-Second Batch Undo Toast */}
-      {undoBanner && (
-        <div className="fixed bottom-20 left-4 right-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--text-primary)] px-4 py-3 text-xs text-[var(--bg-page)] shadow-xl md:bottom-6">
-          <div className="min-w-0">
-            <p className="font-semibold">
-              Imported {undoBanner.insertedCount} entries (
-              {formatCurrency(undoBanner.totalAmount, settings.currencyFormat)})
-            </p>
-            <p className="opacity-80">
-              Undo available for {undoBanner.secondsLeft}s
-            </p>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => void handleUndoBatch()}
-          >
-            <Undo2 className="h-3.5 w-3.5" />
-            Undo
-          </Button>
-        </div>
-      )}
-
       {/* Mobile Bottom Sticky Action Bar */}
       <nav
         aria-label="Primary actions"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-card)]/95 px-4 py-2.5 backdrop-blur-md md:hidden"
       >
         <div className="mx-auto flex max-w-md items-center gap-2.5">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setBulkOpen(true)}
-            className="flex-1"
+          <Link
+            href="/profile"
+            className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-sm font-medium text-[var(--text-primary)]"
           >
-            <FileJson className="h-4 w-4" />
-            Bulk Paste
-          </Button>
+            <User className="h-4 w-4" />
+            Profile
+          </Link>
           <Button
             type="button"
             onClick={() => {
@@ -535,6 +440,7 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
         key={editingTx?.id ?? (formOpen ? "new-open" : "new-closed")}
         open={formOpen}
         editing={editingTx}
+        defaultBookNumber={bookFilter === "2" ? 2 : 1}
         defaultPageNumber={Number(pageFilter) || 1}
         onClose={() => {
           setFormOpen(false);
@@ -542,21 +448,6 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
         }}
         onSubmit={handleSaveTransaction}
         onDelete={handleDeleteTransaction}
-      />
-
-      <BulkPasteSheet
-        open={bulkOpen}
-        settings={settings}
-        onClose={() => setBulkOpen(false)}
-        onCommitted={handleBulkCommitted}
-      />
-
-      <SettingsSheet
-        open={settingsOpen}
-        settings={settings}
-        onClose={() => setSettingsOpen(false)}
-        onChange={handleSettingsChange}
-        onLockWorkspace={handleLockWorkspace}
       />
     </div>
   );

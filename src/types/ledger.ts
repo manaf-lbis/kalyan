@@ -3,6 +3,7 @@ export interface TransactionDTO {
   name: string;
   address: string;
   amount: number;
+  bookNumber: number;
   pageNumber: number;
   remarks: string;
   returned: boolean;
@@ -21,6 +22,7 @@ export interface LedgerKpiSummary {
 
 export interface TransactionQueryFilters {
   q?: string;
+  bookNumber?: number;
   pageNumber?: number;
   returned?: "all" | "true" | "false";
   limit: number;

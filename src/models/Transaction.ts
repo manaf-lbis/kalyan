@@ -6,11 +6,14 @@ export interface ITransaction {
   name: string;
   address: string;
   amount: number;
+  bookNumber: number;
   pageNumber: number;
   remarks: string;
   returned: boolean;
   phoneticKey: string;
   batchId?: string;
+  isDeleted: boolean;
+  deletedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -33,6 +36,17 @@ const TransactionSchema = new Schema<ITransaction>(
       type: Number,
       required: [true, "Amount is required"],
       min: [0, "Amount cannot be negative"],
+    },
+    bookNumber: {
+      type: Number,
+      required: [true, "Book number is required"],
+      default: 1,
+      min: [1, "Book number must be 1 or 2"],
+      max: [2, "Book number must be 1 or 2"],
+      validate: {
+        validator: Number.isInteger,
+        message: "Book number must be 1 or 2",
+      },
     },
     pageNumber: {
       type: Number,
@@ -63,6 +77,17 @@ const TransactionSchema = new Schema<ITransaction>(
       select: false,
       index: { sparse: true },
     },
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      index: true,
+      select: false,
+    },
+    deletedAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
   },
   {
     collection: "transactions",
@@ -73,6 +98,8 @@ const TransactionSchema = new Schema<ITransaction>(
         const obj = ret as Record<string, unknown>;
         delete obj.phoneticKey;
         delete obj.batchId;
+        delete obj.isDeleted;
+        delete obj.deletedAt;
         delete obj.__v;
         return obj;
       },
@@ -81,6 +108,7 @@ const TransactionSchema = new Schema<ITransaction>(
 );
 
 // Required database indexes
+TransactionSchema.index({ bookNumber: 1, pageNumber: 1, createdAt: -1 });
 TransactionSchema.index({ pageNumber: 1, createdAt: -1 });
 TransactionSchema.index({ returned: 1, amount: -1 });
 TransactionSchema.index(

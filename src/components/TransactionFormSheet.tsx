@@ -11,6 +11,7 @@ import type { TransactionDTO } from "@/types/ledger";
 interface TransactionFormSheetProps {
   open: boolean;
   editing: TransactionDTO | null;
+  defaultBookNumber: 1 | 2;
   defaultPageNumber: number;
   onClose: () => void;
   onSubmit: (input: TransactionInput, editingId?: string) => Promise<void>;
@@ -20,6 +21,7 @@ interface TransactionFormSheetProps {
 export function TransactionFormSheet({
   open,
   editing,
+  defaultBookNumber,
   defaultPageNumber,
   onClose,
   onSubmit,
@@ -29,6 +31,9 @@ export function TransactionFormSheet({
   const [address, setAddress] = React.useState(editing?.address ?? "");
   const [amount, setAmount] = React.useState(
     editing ? String(editing.amount) : ""
+  );
+  const [bookNumber, setBookNumber] = React.useState<1 | 2>(
+    editing?.bookNumber === 2 ? 2 : defaultBookNumber
   );
   const [pageNumber, setPageNumber] = React.useState(
     editing ? String(editing.pageNumber) : String(defaultPageNumber)
@@ -46,6 +51,7 @@ export function TransactionFormSheet({
       name,
       address,
       amount: amount === "" ? -1 : Number(amount),
+      bookNumber,
       pageNumber: pageNumber === "" ? 0 : Number(pageNumber),
       remarks,
       returned,
@@ -119,7 +125,7 @@ export function TransactionFormSheet({
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-2.5">
           <div className="space-y-1">
             <label className="text-xs font-medium text-[var(--text-secondary)]">
               Amount (₹) *
@@ -137,7 +143,29 @@ export function TransactionFormSheet({
 
           <div className="space-y-1">
             <label className="text-xs font-medium text-[var(--text-secondary)]">
-              Page Number *
+              Book *
+            </label>
+            <div className="flex min-h-11 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1">
+              {([1, 2] as const).map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => setBookNumber(b)}
+                  className={`flex-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    bookNumber === b
+                      ? "bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
+                      : "text-[var(--text-secondary)]"
+                  }`}
+                >
+                  B{b}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-[var(--text-secondary)]">
+              Page # *
             </label>
             <Input
               type="number"

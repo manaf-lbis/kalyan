@@ -25,6 +25,7 @@ function toTransactionDTO(doc: ITransaction): TransactionDTO {
     name: doc.name,
     address: doc.address ?? "",
     amount: doc.amount,
+    bookNumber: doc.bookNumber ?? 1,
     pageNumber: doc.pageNumber,
     remarks: doc.remarks ?? "",
     returned: Boolean(doc.returned),
@@ -39,7 +40,13 @@ export class MongooseTransactionRepository implements ITransactionRepository {
   ): Promise<TransactionListResult> {
     await connectToDatabase();
 
-    const query: Record<string, unknown> = {};
+    const query: Record<string, unknown> = {
+      isDeleted: { $ne: true },
+    };
+
+    if (typeof filters.bookNumber === "number") {
+      query.bookNumber = filters.bookNumber;
+    }
 
     if (typeof filters.pageNumber === "number") {
       query.pageNumber = filters.pageNumber;
@@ -76,7 +83,7 @@ export class MongooseTransactionRepository implements ITransactionRepository {
 
     const [docs, totalMatching, kpi] = await Promise.all([
       TransactionModel.find(query)
-        .sort({ pageNumber: 1, createdAt: -1 })
+        .sort({ bookNumber: 1, pageNumber: 1, createdAt: -1 })
         .skip(filters.skip)
         .limit(filters.limit)
         .exec(),
@@ -99,6 +106,9 @@ export class MongooseTransactionRepository implements ITransactionRepository {
       totalAmount: number;
       count: number;
     }>([
+      {
+        $match: { isDeleted: { $ne: true } },
+      },
       {
         $group: {
           _id: "$returned",
@@ -139,9 +149,12 @@ export class MongooseTransactionRepository implements ITransactionRepository {
       name: input.name,
       address: input.address,
       amount: input.amount,
+      bookNumber: input.bookNumber,
       pageNumber: input.pageNumber,
       remarks: input.remarks,
       returned: input.returned,
+      isDeleted: false,
+      deletedAt: null,
     });
     const saved = await doc.save();
     return toTransactionDTO(saved);
@@ -156,7 +169,10 @@ export class MongooseTransactionRepository implements ITransactionRepository {
     }
     await connectToDatabase();
 
-    const existing = await TransactionModel.findById(id).exec();
+    const existing = await TransactionModel.findOne({
+      _id: id,
+      isDeleted: { $ne: true },
+    }).exec();
     if (!existing) {
       return null;
     }
@@ -164,6 +180,7 @@ export class MongooseTransactionRepository implements ITransactionRepository {
     if (input.name !== undefined) existing.name = input.name;
     if (input.address !== undefined) existing.address = input.address;
     if (input.amount !== undefined) existing.amount = input.amount;
+    if (input.bookNumber !== undefined) existing.bookNumber = input.bookNumber;
     if (input.pageNumber !== undefined) existing.pageNumber = input.pageNumber;
     if (input.remarks !== undefined) existing.remarks = input.remarks;
     if (input.returned !== undefined) existing.returned = input.returned;
@@ -177,8 +194,11 @@ export class MongooseTransactionRepository implements ITransactionRepository {
       return false;
     }
     await connectToDatabase();
-    const res = await TransactionModel.deleteOne({ _id: id }).exec();
-    return res.deletedCount === 1;
+    const res = await TransactionModel.updateOne(
+      { _id: id, isDeleted: { $ne: true } },
+      { $set: { isDeleted: true, deletedAt: new Date() } }
+    ).exec();
+    return res.modifiedCount === 1;
   }
 
   async bulkInsert(
@@ -191,10 +211,13 @@ export class MongooseTransactionRepository implements ITransactionRepository {
       name: item.name,
       address: item.address,
       amount: item.amount,
+      bookNumber: item.bookNumber,
       pageNumber: item.pageNumber,
       remarks: item.remarks,
       returned: item.returned,
       batchId,
+      isDeleted: false,
+      deletedAt: null,
     }));
 
     const inserted = await TransactionModel.insertMany(docsToInsert, {
@@ -212,16 +235,17 @@ export class MongooseTransactionRepository implements ITransactionRepository {
 
   async deleteByBatchId(batchId: string): Promise<number> {
     await connectToDatabase();
-    const res = await TransactionModel.deleteMany({
-      batchId: String(batchId),
-    }).exec();
-    return res.deletedCount ?? 0;
+    const res = await TransactionModel.updateMany(
+      { batchId: String(batchId), isDeleted: { $ne: true } },
+      { $set: { isDeleted: true, deletedAt: new Date() } }
+    ).exec();
+    return res.modifiedCount ?? 0;
   }
 
   async findAllForExport(): Promise<TransactionDTO[]> {
     await connectToDatabase();
-    const docs = await TransactionModel.find({})
-      .sort({ pageNumber: 1, createdAt: 1 })
+    const docs = await TransactionModel.find({ isDeleted: { $ne: true } })
+      .sort({ bookNumber: 1, pageNumber: 1, createdAt: 1 })
       .exec();
     return docs.map(toTransactionDTO);
   }

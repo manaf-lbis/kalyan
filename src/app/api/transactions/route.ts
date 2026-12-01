@@ -13,6 +13,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     const sp = req.nextUrl.searchParams;
     const rawParams = {
       q: sp.get("q") ?? "",
+      bookNumber: sp.get("bookNumber") ?? undefined,
       pageNumber: sp.get("pageNumber") ?? undefined,
       returned: sp.get("returned") ?? "all",
       limit: sp.get("limit") ?? 50,
