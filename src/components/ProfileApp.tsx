@@ -2,8 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, BookOpen, User } from "lucide-react";
-import { BulkPastePanel } from "@/components/BulkPastePanel";
+import { ArrowLeft, BookOpen, ChevronRight, FileJson, User } from "lucide-react";
 import { KpiSummaryStrip } from "@/components/KpiSummaryStrip";
 import { PinLockScreen } from "@/components/PinLockScreen";
 import { SettingsPanel } from "@/components/SettingsPanel";
@@ -146,24 +145,54 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
                 Profile & Stats
               </h1>
               <p className="text-[11px] text-[var(--text-secondary)]">
-                Ledger summary, bulk JSON import & preferences
+                Ledger summary, bulk import & preferences
               </p>
             </div>
           </div>
 
-          <Link
-            href="/"
-            className="hidden min-h-11 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-muted)] md:inline-flex"
-          >
-            <BookOpen className="h-4 w-4" />
-            Ledger
-          </Link>
+          <div className="hidden items-center gap-2 md:flex">
+            <Link
+              href="/bulk"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-[var(--accent-primary-fg)] hover:opacity-90"
+            >
+              <FileJson className="h-4 w-4" />
+              Bulk Import
+            </Link>
+            <Link
+              href="/"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
+            >
+              <BookOpen className="h-4 w-4" />
+              Ledger
+            </Link>
+          </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-4xl space-y-5 px-4 pt-4">
         <KpiSummaryStrip kpi={kpi} settings={settings} />
-        <BulkPastePanel settings={settings} onChanged={() => void fetchKpi()} />
+
+        {/* Dedicated Bulk Import Card Link */}
+        <Link
+          href="/bulk"
+          className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 transition hover:border-[var(--accent-primary)]/50 hover:shadow-sm active:scale-[0.99] sm:p-5"
+        >
+          <div className="flex items-center gap-3.5">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]">
+              <FileJson className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                Bulk JSON Import & Drafts
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                Paste notebook JSON, save drafts, preview & fix mistakes visually
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="h-5 w-5 shrink-0 text-[var(--text-secondary)]" />
+        </Link>
+
         <SettingsPanel
           settings={settings}
           onChange={handleSettingsChange}
@@ -176,15 +205,22 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
         aria-label="Primary navigation"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-card)]/95 px-4 py-2.5 backdrop-blur-md md:hidden"
       >
-        <div className="mx-auto flex max-w-md items-center gap-2.5">
+        <div className="mx-auto flex max-w-md items-center gap-2">
           <Link
             href="/"
-            className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-primary)]"
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-primary)]"
           >
             <BookOpen className="h-4 w-4" />
             Ledger
           </Link>
-          <span className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] text-xs font-semibold text-[var(--accent-primary-fg)]">
+          <Link
+            href="/bulk"
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-primary)]"
+          >
+            <FileJson className="h-4 w-4" />
+            Bulk
+          </Link>
+          <span className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] text-xs font-semibold text-[var(--accent-primary-fg)]">
             <User className="h-4 w-4" />
             Profile
           </span>
