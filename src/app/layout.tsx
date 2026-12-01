@@ -13,9 +13,15 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Gift Box",
+  title: "Gift Box · Choonad",
+  applicationName: "Gift Box · Choonad",
   description:
-    "Minimal, mobile-first Kerala marriage & family function gift ledger.",
+    "Minimal luxury ledger for Choonad family gift records.",
+  appleWebApp: {
+    capable: true,
+    title: "Gift Box",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export const viewport: Viewport = {
@@ -23,6 +29,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   viewportFit: "cover",
+  themeColor: "#0B241D",
 };
 
 export default function RootLayout({
