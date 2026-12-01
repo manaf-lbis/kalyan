@@ -6,6 +6,9 @@ import type {
   TransactionQueryFilters,
 } from "@/types/ledger";
 import type {
+  BulkDraftItemDTO,
+  BulkDraftPatchInput,
+  BulkDraftReplaceInput,
   LedgerSettings,
   TransactionInput,
   TransactionUpdateInput,
@@ -33,4 +36,18 @@ export interface ITransactionRepository {
 export interface ISettingsRepository {
   getSettings(): Promise<LedgerSettings>;
   saveSettings(settings: LedgerSettings): Promise<LedgerSettings>;
+}
+
+export interface BulkDraftDTO {
+  defaultBook: "1" | "2";
+  defaultPage: string;
+  items: BulkDraftItemDTO[];
+  updatedAt: string | null;
+}
+
+export interface IBulkDraftRepository {
+  getDraft(): Promise<BulkDraftDTO>;
+  replaceDraft(input: BulkDraftReplaceInput): Promise<BulkDraftDTO>;
+  patchDraft(input: BulkDraftPatchInput): Promise<{ updatedAt: string }>;
+  clearDraft(): Promise<void>;
 }

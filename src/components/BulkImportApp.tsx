@@ -22,19 +22,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatCurrency } from "@/lib/format";
 import {
+  BulkDraftItemSchema,
+  BulkDraftPatchSchema,
+  BulkDraftReplaceSchema,
   BulkStagingItemSchema,
   DEFAULT_SETTINGS,
   MAX_BULK_BYTES,
   MAX_BULK_RECORDS,
   SettingsSchema,
   TransactionInputSchema,
+  type BulkDraftItemDTO,
   type LedgerSettings,
   type TransactionInput,
 } from "@/lib/validation";
 import type { BulkInsertResult } from "@/types/ledger";
 
 const SETTINGS_STORAGE_KEY = "kalyana-kuri-settings-v1";
-const BULK_DRAFT_STORAGE_KEY = "giftbox-bulk-draft-v1";
 
 const GEMINI_PROMPT = `Translate the attached handwritten Malayalam Kalyana Kuri notebook page into a valid JSON array ONLY (no markdown, no explanation).
 Use this exact schema for every row:
@@ -49,16 +52,7 @@ Rules:
 - "returned": true if explicitly marked returned/settled, otherwise false.
 - "returnedAmount": numeric returned amount if returned, otherwise 0.`;
 
-export interface StagedRow {
-  rowId: string;
-  name: string;
-  address: string;
-  amount: string;
-  bookNumber: string;
-  pageNumber: string;
-  remarks: string;
-  returned: boolean;
-  returnedAmount: string;
+export interface StagedRow extends BulkDraftItemDTO {
   errors: Partial<
     Record<
       | "name"
@@ -74,9 +68,7 @@ export interface StagedRow {
   validData: TransactionInput | null;
 }
 
-function validateStagedRow(
-  row: Omit<StagedRow, "errors" | "validData">
-): StagedRow {
+function validateStagedRow(row: BulkDraftItemDTO): StagedRow {
   const parsed = TransactionInputSchema.safeParse({
     name: row.name,
     address: row.address,
@@ -122,6 +114,20 @@ function serializeRowsToJson(rows: StagedRow[]): string {
   return JSON.stringify(plain, null, 2);
 }
 
+function toDraftItemDTO(row: StagedRow): BulkDraftItemDTO {
+  return {
+    rowId: row.rowId,
+    name: row.name,
+    address: row.address,
+    amount: row.amount,
+    bookNumber: row.bookNumber,
+    pageNumber: row.pageNumber,
+    remarks: row.remarks,
+    returned: row.returned,
+    returnedAmount: row.returnedAmount,
+  };
+}
+
 interface BulkImportAppProps {
   initialAuthenticated: boolean;
 }
@@ -140,7 +146,7 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
   const [filterMode, setFilterMode] = React.useState<"all" | "errors">("all");
   const [submitting, setSubmitting] = React.useState(false);
   const [draftStatus, setDraftStatus] = React.useState<
-    "idle" | "saving" | "saved"
+    "idle" | "saving" | "saved" | "error"
   >("idle");
   const [draftTime, setDraftTime] = React.useState<string | null>(null);
 
@@ -151,11 +157,16 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
     secondsLeft: number;
   } | null>(null);
 
-  const draftSaveTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
+  const replaceTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
+  const patchTimersRef = React.useRef<
+    Map<string, ReturnType<typeof setTimeout>>
+  >(new Map());
+  const pendingChangesRef = React.useRef<
+    Map<string, Partial<Omit<BulkDraftItemDTO, "rowId">>>
+  >(new Map());
 
-  // Load settings & saved draft asynchronously on mount
   React.useEffect(() => {
     const timer = setTimeout(() => {
       try {
@@ -167,35 +178,6 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
       } catch {
         // Ignore
       }
-
-      try {
-        const rawDraft = localStorage.getItem(BULK_DRAFT_STORAGE_KEY);
-        if (rawDraft) {
-          const draft = JSON.parse(rawDraft) as {
-            rawJson?: string;
-            defaultBook?: "1" | "2";
-            defaultPage?: string;
-            rows?: Array<Omit<StagedRow, "errors" | "validData">>;
-            savedAt?: string;
-          };
-          if (draft.defaultBook === "1" || draft.defaultBook === "2") {
-            setDefaultBook(draft.defaultBook);
-          }
-          if (typeof draft.defaultPage === "string") {
-            setDefaultPage(draft.defaultPage);
-          }
-          if (typeof draft.rawJson === "string") {
-            setRawJson(draft.rawJson);
-          }
-          if (Array.isArray(draft.rows) && draft.rows.length > 0) {
-            setRows(draft.rows.map(validateStagedRow));
-            setDraftStatus("saved");
-            setDraftTime(draft.savedAt ?? null);
-          }
-        }
-      } catch {
-        // Ignore corrupt draft
-      }
     }, 0);
     return () => clearTimeout(timer);
   }, []);
@@ -203,6 +185,44 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
   React.useEffect(() => {
     document.documentElement.setAttribute("data-theme", settings.theme);
   }, [settings.theme]);
+
+  // Load saved draft from MongoDB on mount
+  React.useEffect(() => {
+    if (!authenticated) return;
+    void fetch("/api/bulk-draft", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            draft?: {
+              defaultBook: "1" | "2";
+              defaultPage: string;
+              items: BulkDraftItemDTO[];
+              updatedAt: string | null;
+            };
+          } | null
+        ) => {
+          if (!data?.draft) return;
+          setDefaultBook(data.draft.defaultBook === "2" ? "2" : "1");
+          setDefaultPage(data.draft.defaultPage || "1");
+          if (data.draft.items.length > 0) {
+            const validated = data.draft.items.map(validateStagedRow);
+            setRows(validated);
+            setRawJson(serializeRowsToJson(validated));
+            setDraftStatus("saved");
+            if (data.draft.updatedAt) {
+              setDraftTime(
+                new Date(data.draft.updatedAt).toLocaleTimeString([], {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              );
+            }
+          }
+        }
+      )
+      .catch(() => {});
+  }, [authenticated]);
 
   React.useEffect(() => {
     if (!undoBanner) return;
@@ -216,66 +236,112 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
     return () => clearTimeout(timer);
   }, [undoBanner]);
 
-  // Google Drive-style instant auto-save draft
-  const scheduleDraftSave = React.useCallback(
-    (
-      nextRows: StagedRow[],
-      nextRawJson: string,
-      nextBook: "1" | "2",
-      nextPage: string
-    ) => {
-      if (draftSaveTimerRef.current) {
-        clearTimeout(draftSaveTimerRef.current);
-      }
+  const markSavedNow = (iso?: string) => {
+    setDraftStatus("saved");
+    const d = iso ? new Date(iso) : new Date();
+    setDraftTime(
+      d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    );
+  };
 
-      if (nextRows.length === 0 && !nextRawJson.trim()) {
-        try {
-          localStorage.removeItem(BULK_DRAFT_STORAGE_KEY);
-        } catch {
-          // Ignore
-        }
-        setDraftStatus("idle");
-        setDraftTime(null);
-        return;
-      }
-
+  // Full draft replace on DB (only on initial paste)
+  const scheduleDbReplace = React.useCallback(
+    (nextRows: StagedRow[], nextBook: "1" | "2", nextPage: string) => {
+      if (replaceTimerRef.current) clearTimeout(replaceTimerRef.current);
       setDraftStatus("saving");
-      draftSaveTimerRef.current = setTimeout(() => {
+
+      replaceTimerRef.current = setTimeout(async () => {
         try {
-          const savedAt = new Date().toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-          });
-          const serializableRows = nextRows.map((r) => ({
-            rowId: r.rowId,
-            name: r.name,
-            address: r.address,
-            amount: r.amount,
-            bookNumber: r.bookNumber,
-            pageNumber: r.pageNumber,
-            remarks: r.remarks,
-            returned: r.returned,
-            returnedAmount: r.returnedAmount,
-          }));
-          localStorage.setItem(
-            BULK_DRAFT_STORAGE_KEY,
-            JSON.stringify({
-              rawJson: nextRawJson,
-              defaultBook: nextBook,
-              defaultPage: nextPage,
-              rows: serializableRows,
-              savedAt,
-            })
+          const items = nextRows.map((r) =>
+            BulkDraftItemSchema.parse(toDraftItemDTO(r))
           );
-          setDraftStatus("saved");
-          setDraftTime(savedAt);
+          const payload = BulkDraftReplaceSchema.parse({
+            defaultBook: nextBook,
+            defaultPage: nextPage || "1",
+            items,
+          });
+          const res = await fetch("/api/bulk-draft", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (!res.ok) {
+            setDraftStatus("error");
+            return;
+          }
+          const data = (await res.json()) as {
+            draft?: { updatedAt?: string };
+          };
+          markSavedNow(data.draft?.updatedAt);
         } catch {
-          setDraftStatus("idle");
+          setDraftStatus("error");
         }
-      }, 250);
+      }, 350);
     },
     []
   );
+
+  // Minimal PATCH for single-row field edits
+  const scheduleDbItemPatch = React.useCallback(
+    (
+      rowId: string,
+      fieldChanges: Partial<Omit<BulkDraftItemDTO, "rowId">>
+    ) => {
+      const existingChanges = pendingChangesRef.current.get(rowId) ?? {};
+      pendingChangesRef.current.set(rowId, {
+        ...existingChanges,
+        ...fieldChanges,
+      });
+
+      const prevTimer = patchTimersRef.current.get(rowId);
+      if (prevTimer) clearTimeout(prevTimer);
+
+      setDraftStatus("saving");
+      const timer = setTimeout(async () => {
+        const changes = pendingChangesRef.current.get(rowId);
+        pendingChangesRef.current.delete(rowId);
+        patchTimersRef.current.delete(rowId);
+        if (!changes || Object.keys(changes).length === 0) return;
+
+        try {
+          const patchPayload = BulkDraftPatchSchema.parse({
+            updateItem: { rowId, changes },
+          });
+          const res = await fetch("/api/bulk-draft", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(patchPayload),
+          });
+          if (!res.ok) {
+            setDraftStatus("error");
+            return;
+          }
+          const data = (await res.json()) as { updatedAt?: string };
+          markSavedNow(data.updatedAt);
+        } catch {
+          setDraftStatus("error");
+        }
+      }, 350);
+
+      patchTimersRef.current.set(rowId, timer);
+    },
+    []
+  );
+
+  const clearDbDraft = React.useCallback(async () => {
+    if (replaceTimerRef.current) clearTimeout(replaceTimerRef.current);
+    for (const t of patchTimersRef.current.values()) clearTimeout(t);
+    patchTimersRef.current.clear();
+    pendingChangesRef.current.clear();
+
+    try {
+      await fetch("/api/bulk-draft", { method: "DELETE" });
+    } catch {
+      // Ignore
+    }
+    setDraftStatus("idle");
+    setDraftTime(null);
+  }, []);
 
   const parsePastedJson = React.useCallback(
     (text: string, bookOverride: "1" | "2", pageOverrideStr: string) => {
@@ -285,7 +351,7 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
       const trimmed = text.trim();
       if (!trimmed) {
         setRows([]);
-        scheduleDraftSave([], "", bookOverride, pageOverrideStr);
+        void clearDbDraft();
         return;
       }
 
@@ -359,25 +425,27 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
 
         return validateStagedRow({
           rowId: `row-${idx}-${Date.now()}`,
-          name: typeof obj.name === "string" ? obj.name : String(obj.name ?? ""),
-          address:
+          name: (typeof obj.name === "string" ? obj.name : String(obj.name ?? "")).slice(0, 120),
+          address: (
             typeof obj.address === "string"
               ? obj.address
-              : String(obj.address ?? ""),
+              : String(obj.address ?? "")
+          ).slice(0, 200),
           amount:
             obj.amount !== undefined && obj.amount !== null
-              ? String(obj.amount)
+              ? String(obj.amount).slice(0, 20)
               : "",
-          bookNumber: resolvedBook,
-          pageNumber: resolvedPage,
-          remarks:
+          bookNumber: resolvedBook.slice(0, 4),
+          pageNumber: resolvedPage.slice(0, 10),
+          remarks: (
             typeof obj.remarks === "string"
               ? obj.remarks
-              : String(obj.remarks ?? ""),
+              : String(obj.remarks ?? "")
+          ).slice(0, 300),
           returned: Boolean(obj.returned),
           returnedAmount:
             obj.returnedAmount !== undefined && obj.returnedAmount !== null
-              ? String(obj.returnedAmount)
+              ? String(obj.returnedAmount).slice(0, 20)
               : "0",
         });
       });
@@ -385,9 +453,9 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
       const syncedJson = serializeRowsToJson(staged);
       setRows(staged);
       setRawJson(syncedJson);
-      scheduleDraftSave(staged, syncedJson, bookOverride, pageOverrideStr);
+      scheduleDbReplace(staged, bookOverride, pageOverrideStr);
     },
-    [scheduleDraftSave]
+    [clearDbDraft, scheduleDbReplace]
   );
 
   const handleCopyPrompt = async () => {
@@ -400,20 +468,16 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
     }
   };
 
-  // Two-way sync: inline card edits immediately update rawJson & auto-save draft
+  // Two-way sync + minimal PATCH to DB
   const updateRowField = (
     rowId: string,
-    field:
-      | "name"
-      | "address"
-      | "amount"
-      | "bookNumber"
-      | "pageNumber"
-      | "remarks"
-      | "returned"
-      | "returnedAmount",
+    field: keyof Omit<BulkDraftItemDTO, "rowId">,
     value: string | boolean
   ) => {
+    const fieldChanges: Partial<Omit<BulkDraftItemDTO, "rowId">> = {
+      [field]: value,
+    };
+
     setRows((prev) => {
       const nextRows = prev.map((r) => {
         if (r.rowId !== rowId) return r;
@@ -423,32 +487,45 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
           value === true &&
           (nextRow.returnedAmount === "" || nextRow.returnedAmount === "0")
         ) {
-          nextRow.returnedAmount = nextRow.amount || "0";
+          const fallbackAmt = nextRow.amount || "0";
+          nextRow.returnedAmount = fallbackAmt;
+          fieldChanges.returnedAmount = fallbackAmt;
         }
         return validateStagedRow(nextRow);
       });
-      const syncedJson = serializeRowsToJson(nextRows);
-      setRawJson(syncedJson);
-      scheduleDraftSave(nextRows, syncedJson, defaultBook, defaultPage);
+      setRawJson(serializeRowsToJson(nextRows));
       return nextRows;
     });
+
+    scheduleDbItemPatch(rowId, fieldChanges);
   };
 
   const handleDeleteRow = (rowId: string) => {
     setRows((prev) => {
       const nextRows = prev.filter((r) => r.rowId !== rowId);
-      const syncedJson = serializeRowsToJson(nextRows);
-      setRawJson(syncedJson);
-      scheduleDraftSave(nextRows, syncedJson, defaultBook, defaultPage);
+      setRawJson(serializeRowsToJson(nextRows));
       return nextRows;
     });
+
+    setDraftStatus("saving");
+    void fetch("/api/bulk-draft", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ removeRowId: rowId }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { updatedAt?: string } | null) => {
+        if (data) markSavedNow(data.updatedAt);
+        else setDraftStatus("error");
+      })
+      .catch(() => setDraftStatus("error"));
   };
 
   const handleClearDraft = () => {
     setRawJson("");
     setRows([]);
     setParseError(null);
-    scheduleDraftSave([], "", defaultBook, defaultPage);
+    void clearDbDraft();
   };
 
   const invalidRows = rows.filter((r) => !r.validData);
@@ -504,7 +581,7 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
 
       setRawJson("");
       setRows([]);
-      scheduleDraftSave([], "", defaultBook, defaultPage);
+      await clearDbDraft();
       setUndoBanner({
         batchId: data.batchId,
         insertedCount: data.insertedCount,
@@ -539,7 +616,7 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
 
   return (
     <div className="min-h-dvh bg-[var(--bg-page)] pb-28 md:pb-12">
-      {/* Top Sticky Header with Drive-Style Draft Status & Save Action */}
+      {/* Top Sticky Header with DB Draft Status */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-page)]/92 backdrop-blur-md">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -559,15 +636,17 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
                   <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-muted)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
                     <Cloud className="h-3 w-3 text-[var(--accent-primary)]" />
                     {draftStatus === "saving"
-                      ? "Saving..."
-                      : draftTime
-                        ? `Saved ${draftTime}`
-                        : "Draft saved"}
+                      ? "Saving to DB..."
+                      : draftStatus === "error"
+                        ? "Sync failed"
+                        : draftTime
+                          ? `Saved to DB · ${draftTime}`
+                          : "Saved to DB"}
                   </span>
                 )}
               </div>
               <p className="truncate text-[11px] text-[var(--text-secondary)]">
-                Auto-saves draft & syncs edits with JSON
+                DB-synced draft · edits patch minimally & sync JSON
               </p>
             </div>
           </div>
@@ -720,7 +799,7 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
             {(rows.length > 0 || rawJson.trim()) && (
               <div className="flex items-center justify-between text-xs">
                 <span className="text-[var(--text-secondary)]">
-                  Editing cards below automatically updates this JSON & draft
+                  Editing cards below patches DB draft & updates JSON
                 </span>
                 <button
                   type="button"
@@ -832,6 +911,7 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
                             updateRowField(row.rowId, "name", e.target.value)
                           }
                           placeholder="Name *"
+                          maxLength={120}
                           className={`min-h-9 w-full rounded-xl border px-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/40 ${
                             row.errors.name
                               ? "border-red-500 bg-red-500/10 text-red-700 dark:text-red-300"
@@ -861,6 +941,7 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
                         updateRowField(row.rowId, "address", e.target.value)
                       }
                       placeholder="House name / place"
+                      maxLength={200}
                       className={`min-h-9 w-full rounded-xl border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/40 ${
                         row.errors.address
                           ? "border-red-500 bg-red-500/10"
@@ -945,6 +1026,7 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
                           updateRowField(row.rowId, "remarks", e.target.value)
                         }
                         placeholder="Remarks"
+                        maxLength={300}
                         className="min-h-9 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/30 px-3 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/40"
                       />
 

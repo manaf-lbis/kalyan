@@ -95,6 +95,65 @@ export const BulkUndoPayloadSchema = z.strictObject({
   batchId: z.string().trim().min(8).max(64),
 });
 
+export const BulkDraftItemSchema = z.strictObject({
+  rowId: z.string().trim().min(1).max(64),
+  name: z.string().max(120),
+  address: z.string().max(200),
+  amount: z.string().max(20),
+  bookNumber: z.string().max(4),
+  pageNumber: z.string().max(10),
+  remarks: z.string().max(300),
+  returned: z.boolean(),
+  returnedAmount: z.string().max(20),
+});
+
+export type BulkDraftItemDTO = z.infer<typeof BulkDraftItemSchema>;
+
+export const BulkDraftReplaceSchema = z.strictObject({
+  defaultBook: z.enum(["1", "2"]),
+  defaultPage: z.string().trim().min(1).max(10),
+  items: z.array(BulkDraftItemSchema).max(MAX_BULK_RECORDS),
+});
+
+export const BulkDraftItemChangesSchema = z
+  .strictObject({
+    name: z.string().max(120).optional(),
+    address: z.string().max(200).optional(),
+    amount: z.string().max(20).optional(),
+    bookNumber: z.string().max(4).optional(),
+    pageNumber: z.string().max(10).optional(),
+    remarks: z.string().max(300).optional(),
+    returned: z.boolean().optional(),
+    returnedAmount: z.string().max(20).optional(),
+  })
+  .refine((obj) => Object.keys(obj).length > 0, {
+    message: "At least one changed field is required",
+  });
+
+export const BulkDraftPatchSchema = z
+  .strictObject({
+    defaultBook: z.enum(["1", "2"]).optional(),
+    defaultPage: z.string().trim().min(1).max(10).optional(),
+    updateItem: z
+      .strictObject({
+        rowId: z.string().trim().min(1).max(64),
+        changes: BulkDraftItemChangesSchema,
+      })
+      .optional(),
+    removeRowId: z.string().trim().min(1).max(64).optional(),
+  })
+  .refine(
+    (obj) =>
+      obj.defaultBook !== undefined ||
+      obj.defaultPage !== undefined ||
+      obj.updateItem !== undefined ||
+      obj.removeRowId !== undefined,
+    { message: "At least one patch operation is required" }
+  );
+
+export type BulkDraftReplaceInput = z.infer<typeof BulkDraftReplaceSchema>;
+export type BulkDraftPatchInput = z.infer<typeof BulkDraftPatchSchema>;
+
 export const SearchQuerySchema = z.strictObject({
   q: z.string().trim().max(120).optional().default(""),
   bookNumber: z.coerce.number().int().min(1).max(2).optional(),
