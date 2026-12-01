@@ -214,7 +214,7 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
           <div className="min-w-0">
             <h1 className="truncate text-lg font-bold tracking-tight text-[var(--text-primary)]">
-              Kalyana Kuri Ledger
+              Gift Box
             </h1>
             <p className="text-[11px] text-[var(--text-secondary)]">
               {totalMatching} {totalMatching === 1 ? "record" : "records"} shown

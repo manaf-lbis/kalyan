@@ -1,4 +1,4 @@
-# Kalyana Kuri Ledger
+# Gift Box
 
 Minimal, mobile-first web application for recording, tracking, and auditing Kerala marriage and family function gift transactions (`kalyana kuri`) digitized from physical notebooks.
 

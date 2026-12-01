@@ -16,7 +16,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         status: 200,
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
-          "Content-Disposition": `attachment; filename="kalyana-kuri-backup-${dateStamp}.csv"`,
+          "Content-Disposition": `attachment; filename="gift-box-backup-${dateStamp}.csv"`,
           "Cache-Control": "no-store",
         },
       });
@@ -27,7 +27,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       status: 200,
       headers: {
         "Content-Type": "application/json; charset=utf-8",
-        "Content-Disposition": `attachment; filename="kalyana-kuri-backup-${dateStamp}.json"`,
+        "Content-Disposition": `attachment; filename="gift-box-backup-${dateStamp}.json"`,
         "Cache-Control": "no-store",
       },
     });

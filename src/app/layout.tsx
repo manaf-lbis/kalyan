@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Kalyana Kuri Ledger",
+  title: "Gift Box",
   description:
     "Minimal, mobile-first Kerala marriage & family function gift ledger.",
 };

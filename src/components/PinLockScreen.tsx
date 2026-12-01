@@ -96,7 +96,7 @@ export function PinLockScreen({ onUnlocked }: PinLockScreenProps) {
 
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Kalyana Kuri Ledger
+            Gift Box
           </h1>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
             Enter 6-digit workspace PIN or open your private magic URL
