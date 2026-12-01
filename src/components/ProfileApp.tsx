@@ -77,7 +77,10 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
 
   React.useEffect(() => {
     if (!authenticated) return;
-    void fetchKpi();
+    const timer = setTimeout(() => {
+      void fetchKpi();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [authenticated, fetchKpi]);
 
   React.useEffect(() => {
