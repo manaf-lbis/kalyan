@@ -42,7 +42,7 @@ export class MongooseTransactionRepository implements ITransactionRepository {
     await connectToDatabase();
 
     const query: Record<string, unknown> = {
-      isDeleted: { $ne: true },
+      isDeleted: mongoose.trusted({ $ne: true }),
     };
 
     if (typeof filters.bookNumber === "number") {
@@ -64,16 +64,19 @@ export class MongooseTransactionRepository implements ITransactionRepository {
       const escaped = escapeRegex(searchRaw);
       const phoneticQuery = buildPhoneticKey(searchRaw);
       const orClauses: Array<Record<string, unknown>> = [
-        { name: { $regex: escaped, $options: "i" } },
-        { address: { $regex: escaped, $options: "i" } },
-        { remarks: { $regex: escaped, $options: "i" } },
+        { name: mongoose.trusted({ $regex: escaped, $options: "i" }) },
+        { address: mongoose.trusted({ $regex: escaped, $options: "i" }) },
+        { remarks: mongoose.trusted({ $regex: escaped, $options: "i" }) },
       ];
 
       if (phoneticQuery.length > 0) {
         for (const token of phoneticQuery.split(" ")) {
           if (token.length >= 2) {
             orClauses.push({
-              phoneticKey: { $regex: escapeRegex(token), $options: "i" },
+              phoneticKey: mongoose.trusted({
+                $regex: escapeRegex(token),
+                $options: "i",
+              }),
             });
           }
         }
@@ -185,7 +188,7 @@ export class MongooseTransactionRepository implements ITransactionRepository {
 
     const existing = await TransactionModel.findOne({
       _id: id,
-      isDeleted: { $ne: true },
+      isDeleted: mongoose.trusted({ $ne: true }),
     }).exec();
     if (!existing) {
       return null;
@@ -215,7 +218,7 @@ export class MongooseTransactionRepository implements ITransactionRepository {
     }
     await connectToDatabase();
     const res = await TransactionModel.updateOne(
-      { _id: id, isDeleted: { $ne: true } },
+      { _id: id, isDeleted: mongoose.trusted({ $ne: true }) },
       { $set: { isDeleted: true, deletedAt: new Date() } }
     ).exec();
     return res.modifiedCount === 1;
@@ -257,7 +260,10 @@ export class MongooseTransactionRepository implements ITransactionRepository {
   async deleteByBatchId(batchId: string): Promise<number> {
     await connectToDatabase();
     const res = await TransactionModel.updateMany(
-      { batchId: String(batchId), isDeleted: { $ne: true } },
+      {
+        batchId: String(batchId),
+        isDeleted: mongoose.trusted({ $ne: true }),
+      },
       { $set: { isDeleted: true, deletedAt: new Date() } }
     ).exec();
     return res.modifiedCount ?? 0;
@@ -265,7 +271,9 @@ export class MongooseTransactionRepository implements ITransactionRepository {
 
   async findAllForExport(): Promise<TransactionDTO[]> {
     await connectToDatabase();
-    const docs = await TransactionModel.find({ isDeleted: { $ne: true } })
+    const docs = await TransactionModel.find({
+      isDeleted: mongoose.trusted({ $ne: true }),
+    })
       .sort({ bookNumber: 1, pageNumber: 1, createdAt: 1 })
       .exec();
     return docs.map(toTransactionDTO);
