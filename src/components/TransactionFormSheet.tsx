@@ -1,0 +1,205 @@
+"use client";
+
+import * as React from "react";
+import { Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Sheet } from "@/components/ui/sheet";
+import { TransactionInputSchema, type TransactionInput } from "@/lib/validation";
+import type { TransactionDTO } from "@/types/ledger";
+
+interface TransactionFormSheetProps {
+  open: boolean;
+  editing: TransactionDTO | null;
+  defaultPageNumber: number;
+  onClose: () => void;
+  onSubmit: (input: TransactionInput, editingId?: string) => Promise<void>;
+  onDelete?: (id: string) => Promise<void>;
+}
+
+export function TransactionFormSheet({
+  open,
+  editing,
+  defaultPageNumber,
+  onClose,
+  onSubmit,
+  onDelete,
+}: TransactionFormSheetProps) {
+  const [name, setName] = React.useState(editing?.name ?? "");
+  const [address, setAddress] = React.useState(editing?.address ?? "");
+  const [amount, setAmount] = React.useState(
+    editing ? String(editing.amount) : ""
+  );
+  const [pageNumber, setPageNumber] = React.useState(
+    editing ? String(editing.pageNumber) : String(defaultPageNumber)
+  );
+  const [remarks, setRemarks] = React.useState(editing?.remarks ?? "");
+  const [returned, setReturned] = React.useState(editing?.returned ?? false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [saving, setSaving] = React.useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    const parsed = TransactionInputSchema.safeParse({
+      name,
+      address,
+      amount: amount === "" ? -1 : Number(amount),
+      pageNumber: pageNumber === "" ? 0 : Number(pageNumber),
+      remarks,
+      returned,
+    });
+
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "Please check the fields");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await onSubmit(parsed.data, editing?.id);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save entry");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!editing || !onDelete) return;
+    setSaving(true);
+    try {
+      await onDelete(editing.id);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete entry");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={editing ? "Edit Kuri Entry" : "Add Kuri Entry"}
+      subtitle="Record gift details from the physical notebook"
+    >
+      <form onSubmit={handleSubmit} className="space-y-3.5">
+        {error && (
+          <p className="rounded-xl bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600 dark:text-red-400">
+            {error}
+          </p>
+        )}
+
+        <div className="space-y-1">
+          <label className="text-xs font-medium text-[var(--text-secondary)]">
+            Name *
+          </label>
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Rajan Nair"
+            maxLength={120}
+            required
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label className="text-xs font-medium text-[var(--text-secondary)]">
+            House Name / Place (Veettuperu)
+          </label>
+          <Input
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="e.g. Sreeragam, Palakkad"
+            maxLength={200}
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-[var(--text-secondary)]">
+              Amount (₹) *
+            </label>
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="1001"
+              required
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-[var(--text-secondary)]">
+              Page Number *
+            </label>
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              value={pageNumber}
+              onChange={(e) => setPageNumber(e.target.value)}
+              required
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <label className="text-xs font-medium text-[var(--text-secondary)]">
+            Remarks
+          </label>
+          <Input
+            value={remarks}
+            onChange={(e) => setRemarks(e.target.value)}
+            placeholder="e.g. Gold coin, Cousin, Returned info"
+            maxLength={300}
+          />
+        </div>
+
+        <label className="flex min-h-11 cursor-pointer items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2">
+          <span className="text-sm font-medium text-[var(--text-primary)]">
+            Already Returned?
+          </span>
+          <input
+            type="checkbox"
+            checked={returned}
+            onChange={(e) => setReturned(e.target.checked)}
+            className="h-5 w-5 accent-[var(--accent-primary)]"
+          />
+        </label>
+
+        <div className="flex items-center justify-between gap-2 pt-2">
+          {editing && onDelete ? (
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              disabled={saving}
+              onClick={() => void handleDelete()}
+            >
+              <Trash2 className="h-4 w-4" />
+              Delete
+            </Button>
+          ) : (
+            <span />
+          )}
+
+          <div className="flex gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? "Saving..." : editing ? "Update" : "Save Entry"}
+            </Button>
+          </div>
+        </div>
+      </form>
+    </Sheet>
+  );
+}

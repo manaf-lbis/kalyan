@@ -1,0 +1,228 @@
+import mongoose from "mongoose";
+import { connectToDatabase } from "@/lib/db";
+import { buildPhoneticKey } from "@/lib/phonetic";
+import { TransactionModel, type ITransaction } from "@/models/Transaction";
+import type {
+  TransactionInput,
+  TransactionUpdateInput,
+} from "@/lib/validation";
+import type {
+  BulkInsertResult,
+  LedgerKpiSummary,
+  TransactionDTO,
+  TransactionListResult,
+  TransactionQueryFilters,
+} from "@/types/ledger";
+import type { ITransactionRepository } from "./interfaces";
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function toTransactionDTO(doc: ITransaction): TransactionDTO {
+  return {
+    id: String(doc._id),
+    name: doc.name,
+    address: doc.address ?? "",
+    amount: doc.amount,
+    pageNumber: doc.pageNumber,
+    remarks: doc.remarks ?? "",
+    returned: Boolean(doc.returned),
+    createdAt: doc.createdAt.toISOString(),
+    updatedAt: doc.updatedAt.toISOString(),
+  };
+}
+
+export class MongooseTransactionRepository implements ITransactionRepository {
+  async findManyAndSummarize(
+    filters: TransactionQueryFilters
+  ): Promise<TransactionListResult> {
+    await connectToDatabase();
+
+    const query: Record<string, unknown> = {};
+
+    if (typeof filters.pageNumber === "number") {
+      query.pageNumber = filters.pageNumber;
+    }
+
+    if (filters.returned === "true") {
+      query.returned = true;
+    } else if (filters.returned === "false") {
+      query.returned = false;
+    }
+
+    const searchRaw = String(filters.q ?? "").trim();
+    if (searchRaw.length > 0) {
+      const escaped = escapeRegex(searchRaw);
+      const phoneticQuery = buildPhoneticKey(searchRaw);
+      const orClauses: Array<Record<string, unknown>> = [
+        { name: { $regex: escaped, $options: "i" } },
+        { address: { $regex: escaped, $options: "i" } },
+        { remarks: { $regex: escaped, $options: "i" } },
+      ];
+
+      if (phoneticQuery.length > 0) {
+        for (const token of phoneticQuery.split(" ")) {
+          if (token.length >= 2) {
+            orClauses.push({
+              phoneticKey: { $regex: escapeRegex(token), $options: "i" },
+            });
+          }
+        }
+      }
+
+      query.$or = orClauses;
+    }
+
+    const [docs, totalMatching, kpi] = await Promise.all([
+      TransactionModel.find(query)
+        .sort({ pageNumber: 1, createdAt: -1 })
+        .skip(filters.skip)
+        .limit(filters.limit)
+        .exec(),
+      TransactionModel.countDocuments(query).exec(),
+      this.getKpiSummary(),
+    ]);
+
+    return {
+      items: docs.map(toTransactionDTO),
+      totalMatching,
+      kpi,
+    };
+  }
+
+  async getKpiSummary(): Promise<LedgerKpiSummary> {
+    await connectToDatabase();
+
+    const rows = await TransactionModel.aggregate<{
+      _id: boolean;
+      totalAmount: number;
+      count: number;
+    }>([
+      {
+        $group: {
+          _id: "$returned",
+          totalAmount: { $sum: "$amount" },
+          count: { $sum: 1 },
+        },
+      },
+    ]).exec();
+
+    let returnedAmount = 0;
+    let returnedCount = 0;
+    let pendingAmount = 0;
+    let pendingCount = 0;
+
+    for (const row of rows) {
+      if (row._id === true) {
+        returnedAmount = row.totalAmount;
+        returnedCount = row.count;
+      } else {
+        pendingAmount = row.totalAmount;
+        pendingCount = row.count;
+      }
+    }
+
+    return {
+      totalReceivedAmount: returnedAmount + pendingAmount,
+      totalCount: returnedCount + pendingCount,
+      returnedAmount,
+      returnedCount,
+      pendingAmount,
+      pendingCount,
+    };
+  }
+
+  async create(input: TransactionInput): Promise<TransactionDTO> {
+    await connectToDatabase();
+    const doc = new TransactionModel({
+      name: input.name,
+      address: input.address,
+      amount: input.amount,
+      pageNumber: input.pageNumber,
+      remarks: input.remarks,
+      returned: input.returned,
+    });
+    const saved = await doc.save();
+    return toTransactionDTO(saved);
+  }
+
+  async updateById(
+    id: string,
+    input: TransactionUpdateInput
+  ): Promise<TransactionDTO | null> {
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return null;
+    }
+    await connectToDatabase();
+
+    const existing = await TransactionModel.findById(id).exec();
+    if (!existing) {
+      return null;
+    }
+
+    if (input.name !== undefined) existing.name = input.name;
+    if (input.address !== undefined) existing.address = input.address;
+    if (input.amount !== undefined) existing.amount = input.amount;
+    if (input.pageNumber !== undefined) existing.pageNumber = input.pageNumber;
+    if (input.remarks !== undefined) existing.remarks = input.remarks;
+    if (input.returned !== undefined) existing.returned = input.returned;
+
+    const saved = await existing.save();
+    return toTransactionDTO(saved);
+  }
+
+  async deleteById(id: string): Promise<boolean> {
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return false;
+    }
+    await connectToDatabase();
+    const res = await TransactionModel.deleteOne({ _id: id }).exec();
+    return res.deletedCount === 1;
+  }
+
+  async bulkInsert(
+    items: TransactionInput[],
+    batchId: string
+  ): Promise<BulkInsertResult> {
+    await connectToDatabase();
+
+    const docsToInsert = items.map((item) => ({
+      name: item.name,
+      address: item.address,
+      amount: item.amount,
+      pageNumber: item.pageNumber,
+      remarks: item.remarks,
+      returned: item.returned,
+      batchId,
+    }));
+
+    const inserted = await TransactionModel.insertMany(docsToInsert, {
+      ordered: true,
+    });
+
+    const totalAmount = items.reduce((sum, item) => sum + item.amount, 0);
+
+    return {
+      insertedCount: inserted.length,
+      batchId,
+      totalAmount,
+    };
+  }
+
+  async deleteByBatchId(batchId: string): Promise<number> {
+    await connectToDatabase();
+    const res = await TransactionModel.deleteMany({
+      batchId: String(batchId),
+    }).exec();
+    return res.deletedCount ?? 0;
+  }
+
+  async findAllForExport(): Promise<TransactionDTO[]> {
+    await connectToDatabase();
+    const docs = await TransactionModel.find({})
+      .sort({ pageNumber: 1, createdAt: 1 })
+      .exec();
+    return docs.map(toTransactionDTO);
+  }
+}
