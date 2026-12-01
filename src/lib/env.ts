@@ -12,7 +12,7 @@ export interface ServerEnv {
 export function getServerEnv(): ServerEnv {
   const mongodbUri = process.env.MONGODB_URI;
   const workspaceKey = process.env.WORKSPACE_KEY;
-  const quickUnlockPin = process.env.QUICK_UNLOCK_PIN ?? "482916";
+  const quickUnlockPin = process.env.QUICK_UNLOCK_PIN ?? "888888";
 
   if (!mongodbUri) {
     throw new Error("Missing required environment variable: MONGODB_URI");
