@@ -44,6 +44,7 @@ interface StagedRow {
   pageNumber: string;
   remarks: string;
   returned: boolean;
+  returnedAmount: string;
   errors: Partial<
     Record<
       "name" | "address" | "amount" | "bookNumber" | "pageNumber" | "remarks",
@@ -68,6 +69,8 @@ function validateStagedRow(
     pageNumber: row.pageNumber === "" ? 0 : Number(row.pageNumber),
     remarks: row.remarks,
     returned: row.returned,
+    returnedAmount:
+      row.returnedAmount === "" ? 0 : Number(row.returnedAmount),
   });
 
   if (parsed.success) {
@@ -207,6 +210,10 @@ export function BulkPastePanel({ settings }: BulkPastePanelProps) {
               ? obj.remarks
               : String(obj.remarks ?? ""),
           returned: Boolean(obj.returned),
+          returnedAmount:
+            obj.returnedAmount !== undefined && obj.returnedAmount !== null
+              ? String(obj.returnedAmount)
+              : "0",
         });
       });
 

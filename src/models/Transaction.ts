@@ -10,6 +10,7 @@ export interface ITransaction {
   pageNumber: number;
   remarks: string;
   returned: boolean;
+  returnedAmount: number;
   phoneticKey: string;
   batchId?: string;
   isDeleted: boolean;
@@ -66,6 +67,11 @@ const TransactionSchema = new Schema<ITransaction>(
     returned: {
       type: Boolean,
       default: false,
+    },
+    returnedAmount: {
+      type: Number,
+      default: 0,
+      min: [0, "Returned amount cannot be negative"],
     },
     phoneticKey: {
       type: String,

@@ -7,6 +7,7 @@ export interface TransactionDTO {
   pageNumber: number;
   remarks: string;
   returned: boolean;
+  returnedAmount: number;
   createdAt: string;
   updatedAt: string;
 }

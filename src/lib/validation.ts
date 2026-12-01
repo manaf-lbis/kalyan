@@ -36,6 +36,12 @@ export const TransactionInputSchema = z.strictObject({
     .max(300, "Remarks must be 300 characters or fewer")
     .default(""),
   returned: z.boolean().default(false),
+  returnedAmount: z.coerce
+    .number()
+    .finite("Returned amount must be a valid number")
+    .min(0, "Returned amount cannot be negative")
+    .max(100_000_000, "Returned amount exceeds maximum limit")
+    .default(0),
 });
 
 export type TransactionInput = z.infer<typeof TransactionInputSchema>;
@@ -49,6 +55,7 @@ export const TransactionUpdateSchema = z
     pageNumber: z.coerce.number().int().min(1).max(100_000).optional(),
     remarks: z.string().trim().max(300).optional(),
     returned: z.boolean().optional(),
+    returnedAmount: z.coerce.number().finite().min(0).max(100_000_000).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "At least one field must be provided for update",
@@ -68,6 +75,13 @@ export const BulkStagingItemSchema = z.strictObject({
   pageNumber: z.coerce.number().int().min(1).max(100_000).optional(),
   remarks: z.string().trim().max(300).optional().default(""),
   returned: z.boolean().optional().default(false),
+  returnedAmount: z.coerce
+    .number()
+    .finite()
+    .min(0)
+    .max(100_000_000)
+    .optional()
+    .default(0),
 });
 
 export const BulkCommitPayloadSchema = z.strictObject({

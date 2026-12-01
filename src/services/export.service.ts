@@ -36,6 +36,7 @@ export class ExportService {
       "Address",
       "Amount (INR)",
       "Returned",
+      "Returned Amount (INR)",
       "Remarks",
       "Created At",
     ];
@@ -48,6 +49,7 @@ export class ExportService {
         escapeCsvCell(r.address),
         escapeCsvCell(r.amount),
         escapeCsvCell(r.returned ? "Yes" : "No"),
+        escapeCsvCell(r.returned ? r.returnedAmount : 0),
         escapeCsvCell(r.remarks),
         escapeCsvCell(r.createdAt),
       ].join(",")

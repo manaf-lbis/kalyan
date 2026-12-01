@@ -40,6 +40,13 @@ export function TransactionFormSheet({
   );
   const [remarks, setRemarks] = React.useState(editing?.remarks ?? "");
   const [returned, setReturned] = React.useState(editing?.returned ?? false);
+  const [returnedAmount, setReturnedAmount] = React.useState(
+    editing?.returned
+      ? String(
+          editing.returnedAmount > 0 ? editing.returnedAmount : editing.amount
+        )
+      : ""
+  );
   const [error, setError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
 
@@ -55,6 +62,11 @@ export function TransactionFormSheet({
       pageNumber: pageNumber === "" ? 0 : Number(pageNumber),
       remarks,
       returned,
+      returnedAmount: returned
+        ? returnedAmount === ""
+          ? Number(amount || 0)
+          : Number(returnedAmount)
+        : 0,
     });
 
     if (!parsed.success) {
@@ -197,10 +209,32 @@ export function TransactionFormSheet({
           <input
             type="checkbox"
             checked={returned}
-            onChange={(e) => setReturned(e.target.checked)}
+            onChange={(e) => {
+              const checked = e.target.checked;
+              setReturned(checked);
+              if (checked && returnedAmount === "" && amount !== "") {
+                setReturnedAmount(amount);
+              }
+            }}
             className="h-5 w-5 accent-[var(--accent-primary)]"
           />
         </label>
+
+        {returned && (
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-[var(--text-secondary)]">
+              Returned Amount (₹)
+            </label>
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              value={returnedAmount}
+              onChange={(e) => setReturnedAmount(e.target.value)}
+              placeholder={amount || "0"}
+            />
+          </div>
+        )}
 
         <div className="flex items-center justify-between gap-2 pt-2">
           {editing && onDelete ? (

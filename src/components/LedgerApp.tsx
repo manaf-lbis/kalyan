@@ -157,6 +157,7 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
   const handleOptimisticReturnToggle = async (
     tx: TransactionDTO,
     returned: boolean,
+    returnedAmount: number,
     remarks: string
   ) => {
     const prevItems = items;
@@ -164,33 +165,50 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
 
     setItems((curr) =>
       curr.map((item) =>
-        item.id === tx.id ? { ...item, returned, remarks } : item
+        item.id === tx.id
+          ? { ...item, returned, returnedAmount, remarks }
+          : item
       )
     );
 
-    if (tx.returned !== returned) {
-      const delta = tx.amount;
-      setKpi((curr) => ({
-        ...curr,
-        returnedAmount: returned
-          ? curr.returnedAmount + delta
-          : curr.returnedAmount - delta,
-        returnedCount: returned
-          ? curr.returnedCount + 1
-          : curr.returnedCount - 1,
-        pendingAmount: returned
-          ? curr.pendingAmount - delta
-          : curr.pendingAmount + delta,
-        pendingCount: returned
-          ? curr.pendingCount - 1
-          : curr.pendingCount + 1,
-      }));
-    }
+    const prevRetAmt = tx.returned
+      ? tx.returnedAmount > 0
+        ? tx.returnedAmount
+        : tx.amount
+      : 0;
+    const nextRetAmt = returned
+      ? returnedAmount > 0
+        ? returnedAmount
+        : tx.amount
+      : 0;
+
+    setKpi((curr) => ({
+      ...curr,
+      returnedAmount: curr.returnedAmount - prevRetAmt + nextRetAmt,
+      returnedCount:
+        tx.returned === returned
+          ? curr.returnedCount
+          : returned
+            ? curr.returnedCount + 1
+            : curr.returnedCount - 1,
+      pendingAmount:
+        tx.returned === returned
+          ? curr.pendingAmount
+          : returned
+            ? curr.pendingAmount - tx.amount
+            : curr.pendingAmount + tx.amount,
+      pendingCount:
+        tx.returned === returned
+          ? curr.pendingCount
+          : returned
+            ? curr.pendingCount - 1
+            : curr.pendingCount + 1,
+    }));
 
     const res = await fetch(`/api/transactions/${tx.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ returned, remarks }),
+      body: JSON.stringify({ returned, returnedAmount, remarks }),
     });
 
     if (!res.ok) {

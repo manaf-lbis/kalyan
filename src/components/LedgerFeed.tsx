@@ -112,7 +112,9 @@ export function LedgerFeed({
                     {tx.returned ? (
                       <>
                         <Check className="h-3 w-3" />
-                        Yes · Returned
+                        {tx.returnedAmount > 0
+                          ? `Yes · ${formatCurrency(tx.returnedAmount, settings.currencyFormat)}`
+                          : "Yes · Returned"}
                       </>
                     ) : (
                       <>
@@ -200,7 +202,9 @@ export function LedgerFeed({
                       {tx.returned ? (
                         <>
                           <Check className="h-3.5 w-3.5" />
-                          Yes · Returned
+                          {tx.returnedAmount > 0
+                            ? `Yes · ${formatCurrency(tx.returnedAmount, settings.currencyFormat)}`
+                            : "Yes · Returned"}
                         </>
                       ) : (
                         <>

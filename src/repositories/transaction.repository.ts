@@ -29,6 +29,7 @@ function toTransactionDTO(doc: ITransaction): TransactionDTO {
     pageNumber: doc.pageNumber,
     remarks: doc.remarks ?? "",
     returned: Boolean(doc.returned),
+    returnedAmount: doc.returnedAmount ?? (doc.returned ? doc.amount : 0),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };
@@ -104,6 +105,7 @@ export class MongooseTransactionRepository implements ITransactionRepository {
     const rows = await TransactionModel.aggregate<{
       _id: boolean;
       totalAmount: number;
+      returnedSum: number;
       count: number;
     }>([
       {
@@ -113,19 +115,30 @@ export class MongooseTransactionRepository implements ITransactionRepository {
         $group: {
           _id: "$returned",
           totalAmount: { $sum: "$amount" },
+          returnedSum: {
+            $sum: {
+              $cond: [
+                { $gt: ["$returnedAmount", 0] },
+                "$returnedAmount",
+                "$amount",
+              ],
+            },
+          },
           count: { $sum: 1 },
         },
       },
     ]).exec();
 
+    let totalReceivedAmount = 0;
     let returnedAmount = 0;
     let returnedCount = 0;
     let pendingAmount = 0;
     let pendingCount = 0;
 
     for (const row of rows) {
+      totalReceivedAmount += row.totalAmount;
       if (row._id === true) {
-        returnedAmount = row.totalAmount;
+        returnedAmount = row.returnedSum;
         returnedCount = row.count;
       } else {
         pendingAmount = row.totalAmount;
@@ -134,7 +147,7 @@ export class MongooseTransactionRepository implements ITransactionRepository {
     }
 
     return {
-      totalReceivedAmount: returnedAmount + pendingAmount,
+      totalReceivedAmount,
       totalCount: returnedCount + pendingCount,
       returnedAmount,
       returnedCount,
@@ -153,6 +166,7 @@ export class MongooseTransactionRepository implements ITransactionRepository {
       pageNumber: input.pageNumber,
       remarks: input.remarks,
       returned: input.returned,
+      returnedAmount: input.returned ? input.returnedAmount : 0,
       isDeleted: false,
       deletedAt: null,
     });
@@ -184,6 +198,12 @@ export class MongooseTransactionRepository implements ITransactionRepository {
     if (input.pageNumber !== undefined) existing.pageNumber = input.pageNumber;
     if (input.remarks !== undefined) existing.remarks = input.remarks;
     if (input.returned !== undefined) existing.returned = input.returned;
+    if (input.returnedAmount !== undefined) {
+      existing.returnedAmount = input.returnedAmount;
+    }
+    if (existing.returned === false) {
+      existing.returnedAmount = 0;
+    }
 
     const saved = await existing.save();
     return toTransactionDTO(saved);
@@ -215,6 +235,7 @@ export class MongooseTransactionRepository implements ITransactionRepository {
       pageNumber: item.pageNumber,
       remarks: item.remarks,
       returned: item.returned,
+      returnedAmount: item.returned ? item.returnedAmount : 0,
       batchId,
       isDeleted: false,
       deletedAt: null,

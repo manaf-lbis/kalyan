@@ -16,6 +16,7 @@ interface ReturnToggleSheetProps {
   onConfirm: (
     tx: TransactionDTO,
     returned: boolean,
+    returnedAmount: number,
     remarks: string
   ) => Promise<void>;
 }
@@ -27,15 +28,32 @@ export function ReturnToggleSheet({
   onConfirm,
 }: ReturnToggleSheetProps) {
   const [returned, setReturned] = React.useState(transaction?.returned ?? false);
+  const [returnedAmount, setReturnedAmount] = React.useState(
+    transaction
+      ? String(
+          transaction.returnedAmount > 0
+            ? transaction.returnedAmount
+            : transaction.amount
+        )
+      : "0"
+  );
   const [remarks, setRemarks] = React.useState(transaction?.remarks ?? "");
+  const [error, setError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
 
   if (!transaction) return null;
 
   const handleSave = async (nextReturned: boolean) => {
+    setError(null);
+    const parsedAmt = nextReturned ? Number(returnedAmount) : 0;
+    if (nextReturned && (!Number.isFinite(parsedAmt) || parsedAmt < 0)) {
+      setError("Enter a valid returned amount (0 or more)");
+      return;
+    }
+
     setSaving(true);
     try {
-      await onConfirm(transaction, nextReturned, remarks.trim());
+      await onConfirm(transaction, nextReturned, parsedAmt, remarks.trim());
       onClose();
     } finally {
       setSaving(false);
@@ -47,19 +65,27 @@ export function ReturnToggleSheet({
       open={Boolean(transaction)}
       onClose={onClose}
       title="Returned? (Yes / No)"
-      subtitle={`${transaction.name} · ${formatCurrency(
+      subtitle={`${transaction.name} · Received ${formatCurrency(
         transaction.amount,
         settings.currencyFormat
-      )} · Page ${transaction.pageNumber}`}
+      )} · B${transaction.bookNumber} p.${transaction.pageNumber}`}
     >
       <div className="space-y-4">
+        {error && (
+          <p className="rounded-xl bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600 dark:text-red-400">
+            {error}
+          </p>
+        )}
+
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
             disabled={saving}
             onClick={() => {
               setReturned(true);
-              void handleSave(true);
+              if (Number(returnedAmount) <= 0) {
+                setReturnedAmount(String(transaction.amount));
+              }
             }}
             className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition active:scale-[0.98] cursor-pointer ${
               returned
@@ -79,10 +105,7 @@ export function ReturnToggleSheet({
           <button
             type="button"
             disabled={saving}
-            onClick={() => {
-              setReturned(false);
-              void handleSave(false);
-            }}
+            onClick={() => setReturned(false)}
             className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition active:scale-[0.98] cursor-pointer ${
               !returned
                 ? "border-transparent text-white shadow-sm"
@@ -99,6 +122,26 @@ export function ReturnToggleSheet({
           </button>
         </div>
 
+        {returned && (
+          <div className="space-y-1.5">
+            <label
+              htmlFor="returned-amount-input"
+              className="text-xs font-medium text-[var(--text-secondary)]"
+            >
+              Returned Amount (₹)
+            </label>
+            <Input
+              id="returned-amount-input"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              value={returnedAmount}
+              onChange={(e) => setReturnedAmount(e.target.value)}
+              placeholder={String(transaction.amount)}
+            />
+          </div>
+        )}
+
         <div className="space-y-1.5">
           <label
             htmlFor="quick-remarks"
@@ -111,11 +154,11 @@ export function ReturnToggleSheet({
             value={remarks}
             onChange={(e) => setRemarks(e.target.value)}
             maxLength={300}
-            placeholder={`e.g. Returned ₹${transaction.amount} at marriage`}
+            placeholder={`e.g. Returned ₹${returnedAmount || transaction.amount} at marriage`}
           />
           <div className="flex flex-wrap gap-1.5 pt-1">
             {[
-              `Returned ₹${transaction.amount} at marriage`,
+              `Returned ₹${returnedAmount || transaction.amount} at marriage`,
               "Returned in cash",
               "Adjusted in family function",
             ].map((preset) => (
