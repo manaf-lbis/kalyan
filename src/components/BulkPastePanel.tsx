@@ -56,6 +56,7 @@ interface StagedRow {
 
 interface BulkPastePanelProps {
   settings: LedgerSettings;
+  onChanged?: () => void;
 }
 
 function validateStagedRow(
@@ -87,7 +88,7 @@ function validateStagedRow(
   return { ...row, errors, validData: null };
 }
 
-export function BulkPastePanel({ settings }: BulkPastePanelProps) {
+export function BulkPastePanel({ settings, onChanged }: BulkPastePanelProps) {
   const [rawJson, setRawJson] = React.useState("");
   const [defaultBook, setDefaultBook] = React.useState<"1" | "2">("1");
   const [defaultPage, setDefaultPage] = React.useState("1");
@@ -312,6 +313,7 @@ export function BulkPastePanel({ settings }: BulkPastePanelProps) {
         totalAmount: data.totalAmount,
         secondsLeft: 30,
       });
+      onChanged?.();
     } catch {
       setParseError("Network error while committing batch.");
     } finally {
@@ -331,7 +333,9 @@ export function BulkPastePanel({ settings }: BulkPastePanelProps) {
     });
     if (!res.ok) {
       setParseError("Failed to undo batch.");
+      return;
     }
+    onChanged?.();
   };
 
   return (

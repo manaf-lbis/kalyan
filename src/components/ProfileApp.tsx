@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowLeft, BookOpen, User } from "lucide-react";
 import { BulkPastePanel } from "@/components/BulkPastePanel";
+import { KpiSummaryStrip } from "@/components/KpiSummaryStrip";
 import { PinLockScreen } from "@/components/PinLockScreen";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import {
@@ -11,8 +12,18 @@ import {
   SettingsSchema,
   type LedgerSettings,
 } from "@/lib/validation";
+import type { LedgerKpiSummary, TransactionListResult } from "@/types/ledger";
 
 const SETTINGS_STORAGE_KEY = "kalyana-kuri-settings-v1";
+
+const EMPTY_KPI: LedgerKpiSummary = {
+  totalReceivedAmount: 0,
+  totalCount: 0,
+  returnedAmount: 0,
+  returnedCount: 0,
+  pendingAmount: 0,
+  pendingCount: 0,
+};
 
 interface ProfileAppProps {
   initialAuthenticated: boolean;
@@ -21,6 +32,7 @@ interface ProfileAppProps {
 export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
   const [authenticated, setAuthenticated] = React.useState(initialAuthenticated);
   const [settings, setSettings] = React.useState<LedgerSettings>(DEFAULT_SETTINGS);
+  const [kpi, setKpi] = React.useState<LedgerKpiSummary>(EMPTY_KPI);
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
@@ -42,6 +54,31 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
   React.useEffect(() => {
     document.documentElement.setAttribute("data-theme", settings.theme);
   }, [settings.theme]);
+
+  const fetchKpi = React.useCallback(async () => {
+    if (!authenticated) return;
+    try {
+      const res = await fetch("/api/transactions?returned=all&limit=1", {
+        cache: "no-store",
+      });
+      if (res.status === 401) {
+        setAuthenticated(false);
+        return;
+      }
+      if (!res.ok) return;
+      const data = (await res.json()) as TransactionListResult;
+      if (data.kpi) {
+        setKpi(data.kpi);
+      }
+    } catch {
+      // Ignore transient network errors
+    }
+  }, [authenticated]);
+
+  React.useEffect(() => {
+    if (!authenticated) return;
+    void fetchKpi();
+  }, [authenticated, fetchKpi]);
 
   React.useEffect(() => {
     if (!authenticated) return;
@@ -103,10 +140,10 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
             </Link>
             <div>
               <h1 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
-                Profile & Bulk Entry
+                Profile & Stats
               </h1>
               <p className="text-[11px] text-[var(--text-secondary)]">
-                Bulk JSON import, preferences & database backup
+                Ledger summary, bulk JSON import & preferences
               </p>
             </div>
           </div>
@@ -122,7 +159,8 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
       </header>
 
       <main className="mx-auto max-w-4xl space-y-5 px-4 pt-4">
-        <BulkPastePanel settings={settings} />
+        <KpiSummaryStrip kpi={kpi} settings={settings} />
+        <BulkPastePanel settings={settings} onChanged={() => void fetchKpi()} />
         <SettingsPanel
           settings={settings}
           onChange={handleSettingsChange}

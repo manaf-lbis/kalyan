@@ -3,7 +3,6 @@
 import * as React from "react";
 import Link from "next/link";
 import { Plus, Search, User, X } from "lucide-react";
-import { KpiSummaryStrip } from "@/components/KpiSummaryStrip";
 import { LedgerFeed } from "@/components/LedgerFeed";
 import { PinLockScreen } from "@/components/PinLockScreen";
 import { ReturnToggleSheet } from "@/components/ReturnToggleSheet";
@@ -17,7 +16,6 @@ import {
   type TransactionInput,
 } from "@/lib/validation";
 import type {
-  LedgerKpiSummary,
   TransactionDTO,
   TransactionListResult,
 } from "@/types/ledger";
@@ -28,21 +26,11 @@ interface LedgerAppProps {
   initialAuthenticated: boolean;
 }
 
-const EMPTY_KPI: LedgerKpiSummary = {
-  totalReceivedAmount: 0,
-  totalCount: 0,
-  returnedAmount: 0,
-  returnedCount: 0,
-  pendingAmount: 0,
-  pendingCount: 0,
-};
-
 export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
   const [authenticated, setAuthenticated] = React.useState(initialAuthenticated);
   const [settings, setSettings] = React.useState<LedgerSettings>(DEFAULT_SETTINGS);
 
   const [items, setItems] = React.useState<TransactionDTO[]>([]);
-  const [kpi, setKpi] = React.useState<LedgerKpiSummary>(EMPTY_KPI);
   const [totalMatching, setTotalMatching] = React.useState(0);
   const [loading, setLoading] = React.useState(false);
   const [errorBanner, setErrorBanner] = React.useState<string | null>(null);
@@ -115,7 +103,6 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
 
       setItems(data.items);
       setTotalMatching(data.totalMatching);
-      setKpi(data.kpi);
     } catch {
       setErrorBanner("Unable to reach server. Check your connection.");
     } finally {
@@ -161,7 +148,6 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
     remarks: string
   ) => {
     const prevItems = items;
-    const prevKpi = kpi;
 
     setItems((curr) =>
       curr.map((item) =>
@@ -171,40 +157,6 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
       )
     );
 
-    const prevRetAmt = tx.returned
-      ? tx.returnedAmount > 0
-        ? tx.returnedAmount
-        : tx.amount
-      : 0;
-    const nextRetAmt = returned
-      ? returnedAmount > 0
-        ? returnedAmount
-        : tx.amount
-      : 0;
-
-    setKpi((curr) => ({
-      ...curr,
-      returnedAmount: curr.returnedAmount - prevRetAmt + nextRetAmt,
-      returnedCount:
-        tx.returned === returned
-          ? curr.returnedCount
-          : returned
-            ? curr.returnedCount + 1
-            : curr.returnedCount - 1,
-      pendingAmount:
-        tx.returned === returned
-          ? curr.pendingAmount
-          : returned
-            ? curr.pendingAmount - tx.amount
-            : curr.pendingAmount + tx.amount,
-      pendingCount:
-        tx.returned === returned
-          ? curr.pendingCount
-          : returned
-            ? curr.pendingCount - 1
-            : curr.pendingCount + 1,
-    }));
-
     const res = await fetch(`/api/transactions/${tx.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -213,7 +165,6 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
 
     if (!res.ok) {
       setItems(prevItems);
-      setKpi(prevKpi);
       setErrorBanner("Could not update status. Reverted.");
       return;
     }
@@ -305,9 +256,6 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
       </header>
 
       <main className="mx-auto max-w-5xl space-y-4 px-4 pt-4">
-        {/* Top Summary Strip */}
-        <KpiSummaryStrip kpi={kpi} settings={settings} />
-
         {/* Search & Filter Controls */}
         <section className="space-y-2">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
