@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Plus, Search, User, X } from "lucide-react";
+import { FileJson, Plus, Search, User, X } from "lucide-react";
 import { LedgerFeed } from "@/components/LedgerFeed";
 import { PinLockScreen } from "@/components/PinLockScreen";
 import { ReturnToggleSheet } from "@/components/ReturnToggleSheet";
@@ -266,6 +266,13 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
 
           {/* Desktop Action Buttons */}
           <div className="hidden items-center gap-2 md:flex">
+            <Link
+              href="/bulk"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
+            >
+              <FileJson className="h-4 w-4" />
+              Bulk Import
+            </Link>
             <Button
               type="button"
               onClick={() => {
@@ -281,15 +288,22 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
               className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
             >
               <User className="h-4 w-4" />
-              Profile & Bulk
+              Profile
             </Link>
           </div>
 
-          {/* Mobile Profile Link */}
-          <div className="flex items-center md:hidden">
+          {/* Mobile Quick Links */}
+          <div className="flex items-center gap-1 md:hidden">
+            <Link
+              href="/bulk"
+              aria-label="Bulk Import"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
+            >
+              <FileJson className="h-5 w-5" />
+            </Link>
             <Link
               href="/profile"
-              aria-label="Profile, Bulk Entry & Settings"
+              aria-label="Profile & Stats"
               className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
             >
               <User className="h-5 w-5" />
@@ -442,13 +456,13 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
         aria-label="Primary actions"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-card)]/95 px-4 py-2.5 backdrop-blur-md md:hidden"
       >
-        <div className="mx-auto flex max-w-md items-center gap-2.5">
+        <div className="mx-auto flex max-w-md items-center gap-2">
           <Link
-            href="/profile"
-            className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-sm font-medium text-[var(--text-primary)]"
+            href="/bulk"
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-primary)]"
           >
-            <User className="h-4 w-4" />
-            Profile
+            <FileJson className="h-4 w-4" />
+            Bulk
           </Link>
           <Button
             type="button"
@@ -456,11 +470,18 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
               setEditingTx(null);
               setFormOpen(true);
             }}
-            className="flex-1"
+            className="flex-[1.3]"
           >
             <Plus className="h-4 w-4" />
             Add Entry
           </Button>
+          <Link
+            href="/profile"
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-primary)]"
+          >
+            <User className="h-4 w-4" />
+            Profile
+          </Link>
         </div>
       </nav>
 

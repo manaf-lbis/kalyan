@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, BookOpen, ChevronRight, FileJson, User } from "lucide-react";
+import { ArrowLeft, BookOpen, FileJson, User } from "lucide-react";
 import { KpiSummaryStrip } from "@/components/KpiSummaryStrip";
 import { PinLockScreen } from "@/components/PinLockScreen";
 import { SettingsPanel } from "@/components/SettingsPanel";
@@ -145,7 +145,7 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
                 Profile & Stats
               </h1>
               <p className="text-[11px] text-[var(--text-secondary)]">
-                Ledger summary, bulk import & preferences
+                Ledger summary, appearance & database backup
               </p>
             </div>
           </div>
@@ -171,28 +171,6 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
 
       <main className="mx-auto max-w-4xl space-y-5 px-4 pt-4">
         <KpiSummaryStrip kpi={kpi} settings={settings} />
-
-        {/* Dedicated Bulk Import Card Link */}
-        <Link
-          href="/bulk"
-          className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 transition hover:border-[var(--accent-primary)]/50 hover:shadow-sm active:scale-[0.99] sm:p-5"
-        >
-          <div className="flex items-center gap-3.5">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]">
-              <FileJson className="h-5 w-5" />
-            </span>
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                Bulk JSON Import & Drafts
-              </h2>
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                Paste notebook JSON, save drafts, preview & fix mistakes visually
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="h-5 w-5 shrink-0 text-[var(--text-secondary)]" />
-        </Link>
-
         <SettingsPanel
           settings={settings}
           onChange={handleSettingsChange}
