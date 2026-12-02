@@ -76,3 +76,126 @@ export function buildConsonantSkeleton(normalizedToken: string): string {
   const rest = normalizedToken.slice(1).replace(/[aeiou]/g, "");
   return `${first}${rest}`;
 }
+
+/**
+ * Optimal String Alignment (Damerau-Levenshtein) distance with early-exit maxDist.
+ * Counts insertions, deletions, substitutions, and adjacent transpositions.
+ */
+export function damerauLevenshtein(
+  a: string,
+  b: string,
+  maxDist = 3
+): number {
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > maxDist) return maxDist + 1;
+  if (a === b) return 0;
+
+  const dp: number[][] = Array.from({ length: la + 1 }, () =>
+    new Array<number>(lb + 1).fill(0)
+  );
+
+  for (let i = 0; i <= la; i++) dp[i][0] = i;
+  for (let j = 0; j <= lb; j++) dp[0][j] = j;
+
+  for (let i = 1; i <= la; i++) {
+    let rowMin = maxDist + 1;
+    for (let j = 1; j <= lb; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let val = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + cost
+      );
+
+      if (
+        i > 1 &&
+        j > 1 &&
+        a[i - 1] === b[j - 2] &&
+        a[i - 2] === b[j - 1]
+      ) {
+        val = Math.min(val, dp[i - 2][j - 2] + 1);
+      }
+
+      dp[i][j] = val;
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return maxDist + 1;
+  }
+
+  return dp[la][lb];
+}
+
+/**
+ * Dice bigram similarity in [0, 1] for partial/typo-tolerant matching.
+ */
+export function bigramSimilarity(a: string, b: string): number {
+  if (a.length < 2 || b.length < 2) return a === b ? 1 : 0;
+  const mapA = new Map<string, number>();
+  for (let i = 0; i < a.length - 1; i++) {
+    const bg = a.slice(i, i + 2);
+    mapA.set(bg, (mapA.get(bg) ?? 0) + 1);
+  }
+  let intersection = 0;
+  for (let i = 0; i < b.length - 1; i++) {
+    const bg = b.slice(i, i + 2);
+    const count = mapA.get(bg) ?? 0;
+    if (count > 0) {
+      intersection++;
+      mapA.set(bg, count - 1);
+    }
+  }
+  return (2 * intersection) / (a.length - 1 + (b.length - 1));
+}
+
+/**
+ * Computes fuzzy token similarity in [0, 1], tolerating up to 2–3 spelling mistakes
+ * as well as Malayalam-English phonetic & consonant-skeleton variations.
+ */
+export function fuzzyTokenSimilarity(
+  queryToken: string,
+  targetToken: string
+): number {
+  if (!queryToken || !targetToken) return 0;
+  if (targetToken === queryToken) return 1;
+  if (targetToken.startsWith(queryToken)) return 0.92;
+  if (targetToken.includes(queryToken)) return 0.85;
+
+  const normQ = normalizeMalayalamToken(queryToken);
+  const normT = normalizeMalayalamToken(targetToken);
+  if (normQ && normT) {
+    if (normT === normQ) return 0.86;
+    if (normT.startsWith(normQ)) return 0.8;
+    if (normT.includes(normQ)) return 0.74;
+
+    const skelQ = buildConsonantSkeleton(normQ);
+    const skelT = buildConsonantSkeleton(normT);
+    if (skelQ.length >= 2 && skelT.length >= 2) {
+      if (skelT === skelQ) return 0.76;
+      if (skelT.startsWith(skelQ) || skelT.includes(skelQ)) return 0.68;
+    }
+
+    // Allow up to 1 typo for 3-char, 2 typos for 4-6 char, 3 typos for 7+ char
+    const maxAllowed = normQ.length >= 7 ? 3 : normQ.length >= 4 ? 2 : 1;
+    const dist = damerauLevenshtein(normQ, normT, maxAllowed);
+    if (dist <= maxAllowed) {
+      const maxLen = Math.max(normQ.length, normT.length);
+      return Math.max(0.45, 0.78 - (dist / maxLen) * 0.45);
+    }
+
+    // Check raw tokens too in case phonetic collapse shifted length
+    const rawDist = damerauLevenshtein(queryToken, targetToken, maxAllowed);
+    if (rawDist <= maxAllowed) {
+      const maxLen = Math.max(queryToken.length, targetToken.length);
+      return Math.max(0.42, 0.75 - (rawDist / maxLen) * 0.45);
+    }
+
+    // Bigram similarity fallback for longer words with extra/missing letters
+    if (normQ.length >= 4 && normT.length >= 4) {
+      const bg = bigramSimilarity(normQ, normT);
+      if (bg >= 0.45) return bg * 0.65;
+    }
+  }
+
+  return 0;
+}

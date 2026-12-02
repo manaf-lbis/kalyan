@@ -1,9 +1,6 @@
 import mongoose from "mongoose";
 import { connectToDatabase } from "@/lib/db";
-import {
-  buildConsonantSkeleton,
-  normalizeMalayalamToken,
-} from "@/lib/phonetic";
+import { fuzzyTokenSimilarity } from "@/lib/phonetic";
 import { TransactionModel, type ITransaction } from "@/models/Transaction";
 import type {
   TransactionInput,
@@ -18,8 +15,21 @@ import type {
 } from "@/types/ledger";
 import type { ITransactionRepository } from "./interfaces";
 
-function escapeRegex(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function bestFieldTokenSimilarity(
+  queryToken: string,
+  fieldText: string
+): number {
+  const words = fieldText
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  let best = 0;
+  for (const w of words) {
+    const sim = fuzzyTokenSimilarity(queryToken, w);
+    if (sim > best) best = sim;
+    if (best === 1) break;
+  }
+  return best;
 }
 
 function scoreTransactionMatch(
@@ -30,32 +40,43 @@ function scoreTransactionMatch(
   const nameLower = doc.name.toLowerCase();
   const addrLower = (doc.address ?? "").toLowerCase();
   const remarksLower = (doc.remarks ?? "").toLowerCase();
-  const phoneticLower = (doc.phoneticKey ?? "").toLowerCase();
 
   let score = 0;
 
-  if (nameLower === fullQuery) score += 120;
-  else if (nameLower.startsWith(fullQuery)) score += 75;
-  else if (nameLower.includes(fullQuery)) score += 55;
+  // Full-phrase bonuses
+  if (nameLower === fullQuery) score += 140;
+  else if (nameLower.startsWith(fullQuery)) score += 90;
+  else if (nameLower.includes(fullQuery)) score += 65;
 
-  if (addrLower === fullQuery) score += 100;
-  else if (addrLower.startsWith(fullQuery)) score += 65;
-  else if (addrLower.includes(fullQuery)) score += 45;
+  if (addrLower === fullQuery) score += 115;
+  else if (addrLower.startsWith(fullQuery)) score += 75;
+  else if (addrLower.includes(fullQuery)) score += 55;
+
+  let matchedTokenCount = 0;
 
   for (const token of tokens) {
-    if (nameLower.includes(token)) score += 30;
-    if (addrLower.includes(token)) score += 25;
-    if (remarksLower.includes(token)) score += 12;
+    const nameSim = bestFieldTokenSimilarity(token, nameLower);
+    const addrSim = bestFieldTokenSimilarity(token, addrLower);
+    const remarksSim = bestFieldTokenSimilarity(token, remarksLower);
 
-    const norm = normalizeMalayalamToken(token);
-    if (norm && phoneticLower.includes(norm)) score += 18;
-
-    const skel = buildConsonantSkeleton(norm);
-    if (skel.length >= 2 && phoneticLower.includes(skel)) score += 10;
-
-    if (/^\d+$/.test(token) && doc.amount === Number(token)) {
-      score += 20;
+    const bestSim = Math.max(nameSim, addrSim, remarksSim);
+    if (bestSim >= 0.42) {
+      matchedTokenCount++;
     }
+
+    score += nameSim * 48;
+    score += addrSim * 40;
+    score += remarksSim * 18;
+
+    if (/^\d+$/.test(token)) {
+      if (doc.amount === Number(token)) score += 35;
+      else if (String(doc.amount).includes(token)) score += 18;
+    }
+  }
+
+  // Boost records that match all query tokens (vs. partial related matches)
+  if (tokens.length > 1 && matchedTokenCount === tokens.length) {
+    score += 40;
   }
 
   return score;
@@ -108,69 +129,30 @@ export class MongooseTransactionRepository implements ITransactionRepository {
       .filter(Boolean);
 
     if (tokens.length > 0) {
-      const andClauses: Array<Record<string, unknown>> = [];
-
-      for (const token of tokens) {
-        const escaped = escapeRegex(token);
-        const norm = normalizeMalayalamToken(token);
-        const skel = buildConsonantSkeleton(norm);
-
-        const tokenOr: Array<Record<string, unknown>> = [
-          { name: mongoose.trusted({ $regex: escaped, $options: "i" }) },
-          { address: mongoose.trusted({ $regex: escaped, $options: "i" }) },
-          { remarks: mongoose.trusted({ $regex: escaped, $options: "i" }) },
-        ];
-
-        if (norm.length >= 2) {
-          tokenOr.push({
-            phoneticKey: mongoose.trusted({
-              $regex: escapeRegex(norm),
-              $options: "i",
-            }),
-          });
-        }
-
-        if (skel.length >= 2 && skel !== norm) {
-          tokenOr.push({
-            phoneticKey: mongoose.trusted({
-              $regex: escapeRegex(skel),
-              $options: "i",
-            }),
-          });
-        }
-
-        if (/^\d+$/.test(token)) {
-          tokenOr.push({ amount: Number(token) });
-        }
-
-        andClauses.push({ $or: tokenOr });
-      }
-
-      query.$and = andClauses;
-    }
-
-    if (tokens.length > 0) {
       const [candidates, kpi] = await Promise.all([
         TransactionModel.find(query)
-          .select("+phoneticKey")
           .sort({ bookNumber: 1, pageNumber: 1, createdAt: -1 })
-          .limit(500)
+          .limit(1500)
           .exec(),
         this.getKpiSummary(),
       ]);
 
-      const ranked = candidates
+      const minThreshold = 18;
+      const scored = candidates
         .map((doc) => ({
           doc,
           score: scoreTransactionMatch(doc, searchRaw, tokens),
         }))
-        .sort((a, b) => b.score - a.score)
+        .filter((entry) => entry.score >= minThreshold)
+        .sort((a, b) => b.score - a.score);
+
+      const paginated = scored
         .slice(filters.skip, filters.skip + filters.limit)
         .map((entry) => toTransactionDTO(entry.doc));
 
       return {
-        items: ranked,
-        totalMatching: candidates.length,
+        items: paginated,
+        totalMatching: scored.length,
         kpi,
       };
     }
