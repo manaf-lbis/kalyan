@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, BookOpen, FileJson, User } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronRight, FileJson, Server, User } from "lucide-react";
 import { KpiSummaryStrip } from "@/components/KpiSummaryStrip";
 import { PinLockScreen } from "@/components/PinLockScreen";
 import { SettingsPanel } from "@/components/SettingsPanel";
@@ -171,6 +171,28 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
 
       <main className="mx-auto max-w-4xl space-y-5 px-4 pt-4">
         <KpiSummaryStrip kpi={kpi} settings={settings} />
+
+        {/* MCP Server & LLM Access Link Card */}
+        <Link
+          href="/mcp"
+          className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 transition hover:border-[var(--accent-primary)]/50 hover:shadow-sm active:scale-[0.99] sm:p-5"
+        >
+          <div className="flex items-center gap-3.5">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]">
+              <Server className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                MCP Server & LLM Access
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                Server URL, OAuth Client ID/Secret, regenerate, revoke & logs
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="h-5 w-5 shrink-0 text-[var(--text-secondary)]" />
+        </Link>
+
         <SettingsPanel
           settings={settings}
           onChange={handleSettingsChange}
