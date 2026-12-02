@@ -161,7 +161,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       access_token: accessToken,
       token_type: "Bearer",
       expires_in: expiresIn,
-      scope: "mcp:read mcp:write",
+      scope: "mcp:read",
     },
     {
       status: 200,

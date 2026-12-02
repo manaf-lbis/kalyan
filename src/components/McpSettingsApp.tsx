@@ -443,27 +443,27 @@ export function McpSettingsApp({ initialAuthenticated }: McpSettingsAppProps) {
           ) : null}
         </section>
 
-        {/* Exposed Tools */}
+        {/* Exposed Tools (Read-Only) */}
         <section className="space-y-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 sm:p-5">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-            Exposed MCP Tools
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              Exposed MCP Tools
+            </h2>
+            <span className="rounded-full bg-[var(--accent-primary)]/12 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)]">
+              Read-Only · Fetch Only
+            </span>
+          </div>
           <div className="flex flex-wrap gap-2">
-            {[
-              "search_ledger",
-              "get_ledger_stats",
-              "add_ledger_entry",
-              "update_ledger_entry",
-              "soft_delete_ledger_entry",
-              "export_ledger_json",
-            ].map((tool) => (
-              <span
-                key={tool}
-                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-2.5 py-1 font-mono text-xs text-[var(--text-primary)]"
-              >
-                {tool}
-              </span>
-            ))}
+            {["search_ledger", "get_ledger_stats", "export_ledger_json"].map(
+              (tool) => (
+                <span
+                  key={tool}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-2.5 py-1 font-mono text-xs text-[var(--text-primary)]"
+                >
+                  {tool}
+                </span>
+              )
+            )}
           </div>
         </section>
 

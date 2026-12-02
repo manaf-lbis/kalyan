@@ -47,7 +47,7 @@ export function signOAuthAccessToken(clientId: string): {
   const exp = Math.floor(Date.now() / 1000) + OAUTH_TOKEN_TTL_SECONDS;
   const jti = crypto.randomBytes(8).toString("hex");
   const payload = Buffer.from(
-    JSON.stringify({ sub: clientId, exp, jti, scope: "mcp:read mcp:write" }),
+    JSON.stringify({ sub: clientId, exp, jti, scope: "mcp:read" }),
     "utf8"
   ).toString("base64url");
 
