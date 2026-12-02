@@ -330,6 +330,7 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
 
   const [filterMode, setFilterMode] = React.useState<"all" | "errors">("all");
   const [submitting, setSubmitting] = React.useState(false);
+  const submittingRef = React.useRef(false);
   const [draftStatus, setDraftStatus] = React.useState<
     "idle" | "saving" | "saved" | "error"
   >("idle");
@@ -743,6 +744,7 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
   const visibleRows = filterMode === "errors" ? invalidRows : rows;
 
   const handleCommit = async () => {
+    if (submittingRef.current) return;
     if (rows.length === 0 || invalidRows.length > 0) return;
 
     const verifiedItems: TransactionInput[] = [];
@@ -765,6 +767,7 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     setParseError(null);
     try {
@@ -797,6 +800,7 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
     } catch {
       setParseError("Network error while committing batch.");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };

@@ -45,4 +45,8 @@ export class TransactionService {
       throw new AppError("Transaction not found", 404);
     }
   }
+
+  async deduplicateEntries(): Promise<{ removedCount: number }> {
+    return this.repo.deduplicateActive();
+  }
 }

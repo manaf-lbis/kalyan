@@ -131,7 +131,7 @@ export class MongooseTransactionRepository implements ITransactionRepository {
     if (tokens.length > 0) {
       const [candidates, kpi] = await Promise.all([
         TransactionModel.find(query)
-          .sort({ bookNumber: 1, pageNumber: 1, createdAt: -1 })
+          .sort({ bookNumber: 1, pageNumber: 1, createdAt: -1, _id: 1 })
           .limit(1500)
           .exec(),
         this.getKpiSummary(),
@@ -159,7 +159,7 @@ export class MongooseTransactionRepository implements ITransactionRepository {
 
     const [docs, totalMatching, kpi] = await Promise.all([
       TransactionModel.find(query)
-        .sort({ bookNumber: 1, pageNumber: 1, createdAt: -1 })
+        .sort({ bookNumber: 1, pageNumber: 1, createdAt: -1, _id: 1 })
         .skip(filters.skip)
         .limit(filters.limit)
         .exec(),
@@ -339,6 +339,47 @@ export class MongooseTransactionRepository implements ITransactionRepository {
       { $set: { isDeleted: true, deletedAt: new Date() } }
     ).exec();
     return res.modifiedCount ?? 0;
+  }
+
+  async deduplicateActive(): Promise<{ removedCount: number }> {
+    await connectToDatabase();
+    const docs = await TransactionModel.find({
+      isDeleted: mongoose.trusted({ $ne: true }),
+    })
+      .sort({ createdAt: 1, _id: 1 })
+      .select("_id name address amount bookNumber pageNumber")
+      .lean()
+      .exec();
+
+    const seen = new Set<string>();
+    const duplicateIds: mongoose.Types.ObjectId[] = [];
+
+    for (const doc of docs) {
+      const key = [
+        (doc.name ?? "").trim().toLowerCase(),
+        (doc.address ?? "").trim().toLowerCase(),
+        doc.amount,
+        doc.bookNumber ?? 1,
+        doc.pageNumber,
+      ].join("|");
+
+      if (seen.has(key)) {
+        duplicateIds.push(doc._id);
+      } else {
+        seen.add(key);
+      }
+    }
+
+    if (duplicateIds.length === 0) {
+      return { removedCount: 0 };
+    }
+
+    const res = await TransactionModel.updateMany(
+      { _id: { $in: duplicateIds } },
+      { $set: { isDeleted: true, deletedAt: new Date() } }
+    ).exec();
+
+    return { removedCount: res.modifiedCount ?? duplicateIds.length };
   }
 
   async findAllForExport(): Promise<TransactionDTO[]> {

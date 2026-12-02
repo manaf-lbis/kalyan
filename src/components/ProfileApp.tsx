@@ -124,6 +124,14 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
     setAuthenticated(false);
   };
 
+  const handleDeduplicate = async (): Promise<number> => {
+    const res = await fetch("/api/transactions/dedupe", { method: "POST" });
+    if (!res.ok) throw new Error("Dedupe failed");
+    const data = (await res.json()) as { removedCount: number };
+    await fetchKpi();
+    return data.removedCount;
+  };
+
   if (!authenticated) {
     return <PinLockScreen onUnlocked={() => setAuthenticated(true)} />;
   }
@@ -197,6 +205,7 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
           settings={settings}
           onChange={handleSettingsChange}
           onLockWorkspace={handleLockWorkspace}
+          onDeduplicate={handleDeduplicate}
         />
       </main>
 

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Download, Lock, RotateCcw } from "lucide-react";
+import { Download, Lock, RotateCcw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_SETTINGS, type LedgerSettings } from "@/lib/validation";
 
@@ -9,6 +9,7 @@ interface SettingsPanelProps {
   settings: LedgerSettings;
   onChange: (next: LedgerSettings) => void;
   onLockWorkspace: () => Promise<void>;
+  onDeduplicate?: () => Promise<number>;
 }
 
 const THEMES: Array<{
@@ -26,7 +27,29 @@ export function SettingsPanel({
   settings,
   onChange,
   onLockWorkspace,
+  onDeduplicate,
 }: SettingsPanelProps) {
+  const [dedupeMsg, setDedupeMsg] = React.useState<string | null>(null);
+  const [deduping, setDeduping] = React.useState(false);
+
+  const handleDedupe = async () => {
+    if (!onDeduplicate) return;
+    setDeduping(true);
+    setDedupeMsg(null);
+    try {
+      const removed = await onDeduplicate();
+      setDedupeMsg(
+        removed > 0
+          ? `Cleaned up ${removed} duplicate ${removed === 1 ? "entry" : "entries"}`
+          : "No duplicate entries found"
+      );
+    } catch {
+      setDedupeMsg("Failed to check duplicates");
+    } finally {
+      setDeduping(false);
+    }
+  };
+
   const update = <K extends keyof LedgerSettings>(
     key: K,
     value: LedgerSettings[K]
@@ -181,10 +204,10 @@ export function SettingsPanel({
         </div>
       </div>
 
-      {/* 1-Click Backup Export */}
+      {/* 1-Click Backup Export & Duplicate Cleanup */}
       <div className="space-y-2">
         <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-          1-Click Database Backup
+          Backup & Maintenance
         </p>
         <div className="grid grid-cols-2 gap-2.5">
           <a
@@ -202,6 +225,26 @@ export function SettingsPanel({
             Export CSV
           </a>
         </div>
+        {onDeduplicate && (
+          <div className="pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={deduping}
+              onClick={() => void handleDedupe()}
+              className="w-full"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {deduping ? "Scanning..." : "Remove Duplicate Entries"}
+            </Button>
+            {dedupeMsg && (
+              <p className="mt-1.5 text-center text-xs font-medium text-[var(--text-secondary)]">
+                {dedupeMsg}
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Footer Actions */}

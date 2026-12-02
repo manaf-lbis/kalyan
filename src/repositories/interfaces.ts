@@ -30,6 +30,7 @@ export interface ITransactionRepository {
     batchId: string
   ): Promise<BulkInsertResult>;
   deleteByBatchId(batchId: string): Promise<number>;
+  deduplicateActive(): Promise<{ removedCount: number }>;
   findAllForExport(): Promise<TransactionDTO[]>;
 }
 
