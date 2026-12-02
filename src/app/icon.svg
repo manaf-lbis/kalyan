@@ -1,45 +1,50 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0B241D" />
-      <stop offset="100%" stop-color="#05110D" />
+    <linearGradient id="gb-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0A3B2C" />
+      <stop offset="100%" stop-color="#031711" />
     </linearGradient>
-    <linearGradient id="gold" x1="16" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F6E29C" />
-      <stop offset="50%" stop-color="#D9AE42" />
-      <stop offset="100%" stop-color="#A87F1E" />
+    <linearGradient id="gb-gold" x1="14" y1="12" x2="50" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF0B8" />
+      <stop offset="45%" stop-color="#E5B946" />
+      <stop offset="100%" stop-color="#B07D19" />
+    </linearGradient>
+    <linearGradient id="gb-gold-dark" x1="16" y1="28" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D7A734" />
+      <stop offset="100%" stop-color="#9A6B12" />
     </linearGradient>
   </defs>
 
-  <rect width="64" height="64" rx="16" fill="url(#bg)" />
-  <rect x="2.5" y="2.5" width="59" height="59" rx="13.5" stroke="url(#gold)" stroke-opacity="0.28" stroke-width="1" />
+  <!-- Rich Emerald-Obsidian Canvas -->
+  <rect width="64" height="64" rx="16" fill="url(#gb-bg)" />
+  <rect x="2" y="2" width="60" height="60" rx="14" stroke="url(#gb-gold)" stroke-opacity="0.3" stroke-width="1.2" />
 
-  <!-- Minimal Luxury Gift Box -->
-  <!-- Ribbon Bow -->
+  <!-- Festive Ribbon Bow -->
   <path
-    d="M32 21C32 21 26.5 14 22.5 15.5C19.5 16.6 20.5 21 25.5 21H32ZM32 21C32 21 37.5 14 41.5 15.5C44.5 16.6 43.5 21 38.5 21H32Z"
-    stroke="url(#gold)"
-    stroke-width="2.4"
-    stroke-linecap="round"
-    stroke-linejoin="round"
+    d="M32 20.5C28.5 14 21 12.5 19.5 16.5C18.2 20 24.5 21.5 32 21.5C39.5 21.5 45.8 20 44.5 16.5C43 12.5 35.5 14 32 20.5Z"
+    fill="url(#gb-gold)"
   />
-  <!-- Box Lid -->
-  <rect
-    x="15"
-    y="21"
-    width="34"
-    height="7"
-    rx="2.2"
-    stroke="url(#gold)"
-    stroke-width="2.4"
-  />
-  <!-- Box Body -->
+
+  <!-- Catchy Top-Right Sparkle -->
   <path
-    d="M18 28H46V45C46 47.2091 44.2091 49 42 49H22C19.7909 49 18 47.2091 18 45V28Z"
-    stroke="url(#gold)"
-    stroke-width="2.4"
-    stroke-linejoin="round"
+    d="M50 11L51.1 13.9L54 15L51.1 16.1L50 19L48.9 16.1L46 15L48.9 13.9L50 11Z"
+    fill="#FFF0B8"
   />
-  <!-- Center Vertical Ribbon -->
-  <path d="M32 21V49" stroke="url(#gold)" stroke-width="2.4" />
+
+  <!-- Gift Box Lid -->
+  <rect x="13" y="21.5" width="38" height="8" rx="2.8" fill="url(#gb-gold)" />
+
+  <!-- Gift Box Body (Left & Right Halves with Crisp Ribbon Channel) -->
+  <path
+    d="M16 31.5H29V50H20C17.7909 50 16 48.2091 16 46V31.5Z"
+    fill="url(#gb-gold-dark)"
+  />
+  <path
+    d="M35 31.5H48V46C48 48.2091 46.2091 50 44 50H35V31.5Z"
+    fill="url(#gb-gold)"
+  />
+
+  <!-- Center Vertical Ribbon Highlight -->
+  <rect x="29" y="21.5" width="6" height="28.5" fill="#05241B" />
+  <rect x="30.5" y="21.5" width="3" height="28.5" fill="#FFF0B8" fill-opacity="0.85" />
 </svg>
