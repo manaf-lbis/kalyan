@@ -21,6 +21,7 @@ import { PinLockScreen } from "@/components/PinLockScreen";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatCurrency } from "@/lib/format";
+import { applyThemeToDocument, loadLocalSettings } from "@/lib/theme";
 import {
   BulkDraftItemSchema,
   BulkDraftPatchSchema,
@@ -29,15 +30,12 @@ import {
   DEFAULT_SETTINGS,
   MAX_BULK_BYTES,
   MAX_BULK_RECORDS,
-  SettingsSchema,
   TransactionInputSchema,
   type BulkDraftItemDTO,
   type LedgerSettings,
   type TransactionInput,
 } from "@/lib/validation";
 import type { BulkInsertResult } from "@/types/ledger";
-
-const SETTINGS_STORAGE_KEY = "kalyana-kuri-settings-v1";
 
 const GEMINI_PROMPT = `Translate the attached handwritten Malayalam Kalyana Kuri notebook page into a valid JSON array ONLY (no markdown, no explanation).
 Use this exact schema for every row:
@@ -358,21 +356,18 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
-      try {
-        const rawSettings = localStorage.getItem(SETTINGS_STORAGE_KEY);
-        if (rawSettings) {
-          const parsed = SettingsSchema.safeParse(JSON.parse(rawSettings));
-          if (parsed.success) setSettings(parsed.data);
-        }
-      } catch {
-        // Ignore
-      }
+      setSettings(loadLocalSettings());
     }, 0);
     return () => clearTimeout(timer);
   }, []);
 
   React.useEffect(() => {
-    document.documentElement.setAttribute("data-theme", settings.theme);
+    applyThemeToDocument(settings.theme);
+    if (settings.theme !== "system") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const handler = () => applyThemeToDocument("system");
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
   }, [settings.theme]);
 
   // Load saved draft from MongoDB on mount
@@ -839,7 +834,7 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
             </Link>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="truncate text-lg font-bold tracking-tight text-[var(--text-primary)]">
+                <h1 className="truncate text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg">
                   Bulk Import
                 </h1>
                 {draftStatus !== "idle" && (

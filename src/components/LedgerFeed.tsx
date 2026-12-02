@@ -120,9 +120,9 @@ export function LedgerFeed({
             >
               {/* Top Row: Avatar + Name + Book/Page + Amount */}
               <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 flex-1 items-center gap-3">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
                   <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold tracking-wide"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[11px] font-bold tracking-wide"
                     style={{
                       backgroundColor: hexToRgba(badgeColor, 0.12),
                       color: badgeColor,
@@ -133,13 +133,13 @@ export function LedgerFeed({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <h3 className="truncate text-[15px] font-semibold tracking-tight text-[var(--text-primary)]">
+                      <h3 className="truncate text-sm font-semibold tracking-tight text-[var(--text-primary)]">
                         {tx.name}
                       </h3>
                     </div>
-                    <div className="mt-0.5 flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
                       <span className="rounded-md bg-[var(--bg-muted)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-secondary)]">
-                        B{tx.bookNumber} · p.{tx.pageNumber}
+                        B{tx.bookNumber}·p.{tx.pageNumber}
                       </span>
                       {settings.showAddress && tx.address && (
                         <span className="flex min-w-0 items-center gap-1 truncate">
@@ -152,7 +152,7 @@ export function LedgerFeed({
                 </div>
 
                 <div className="flex shrink-0 flex-col items-end">
-                  <span className="text-lg font-bold tracking-tight tabular-nums text-[var(--text-primary)]">
+                  <span className="text-base font-bold tracking-tight tabular-nums text-[var(--text-primary)]">
                     {formatCurrency(tx.amount, settings.currencyFormat)}
                   </span>
                 </div>

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Delete, Lock, ShieldCheck } from "lucide-react";
+import { applyThemeToDocument, loadLocalSettings } from "@/lib/theme";
 
 interface PinLockScreenProps {
   onUnlocked: () => void;
@@ -13,6 +14,16 @@ export function PinLockScreen({ onUnlocked }: PinLockScreenProps) {
   const [pin, setPin] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+
+  React.useEffect(() => {
+    const s = loadLocalSettings();
+    applyThemeToDocument(s.theme);
+    if (s.theme !== "system") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const handler = () => applyThemeToDocument("system");
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, []);
 
   const submitPin = React.useCallback(
     async (candidate: string) => {
@@ -95,7 +106,7 @@ export function PinLockScreen({ onUnlocked }: PinLockScreenProps) {
         </div>
 
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
+          <h1 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
             Gift Box
           </h1>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">

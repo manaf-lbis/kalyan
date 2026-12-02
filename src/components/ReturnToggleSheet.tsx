@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Check, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { formatCurrency } from "@/lib/format";
@@ -39,21 +40,27 @@ export function ReturnToggleSheet({
   );
   const [remarks, setRemarks] = React.useState(transaction?.remarks ?? "");
   const [error, setError] = React.useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
 
   if (!transaction) return null;
 
-  const handleSave = async (nextReturned: boolean) => {
+  const handleRequestSave = () => {
     setError(null);
-    const parsedAmt = nextReturned ? Number(returnedAmount) : 0;
-    if (nextReturned && (!Number.isFinite(parsedAmt) || parsedAmt < 0)) {
+    const parsedAmt = returned ? Number(returnedAmount) : 0;
+    if (returned && (!Number.isFinite(parsedAmt) || parsedAmt < 0)) {
       setError("Enter a valid returned amount (0 or more)");
       return;
     }
+    setConfirmOpen(true);
+  };
 
+  const handleConfirmedSave = async () => {
+    const parsedAmt = returned ? Number(returnedAmount) : 0;
     setSaving(true);
     try {
-      await onConfirm(transaction, nextReturned, parsedAmt, remarks.trim());
+      await onConfirm(transaction, returned, parsedAmt, remarks.trim());
+      setConfirmOpen(false);
       onClose();
     } finally {
       setSaving(false);
@@ -181,12 +188,29 @@ export function ReturnToggleSheet({
           <Button
             type="button"
             disabled={saving}
-            onClick={() => void handleSave(returned)}
+            onClick={handleRequestSave}
           >
             {saving ? "Saving..." : "Save Status"}
           </Button>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Confirm Status Update"
+        description={
+          returned
+            ? `Mark ${transaction.name} as Returned (${formatCurrency(
+                Number(returnedAmount) || 0,
+                settings.currencyFormat
+              )})?`
+            : `Mark ${transaction.name} as Pending (Not Returned)?`
+        }
+        confirmLabel="Yes, Update"
+        busy={saving}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => void handleConfirmedSave()}
+      />
     </Sheet>
   );
 }

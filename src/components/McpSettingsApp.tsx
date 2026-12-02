@@ -19,13 +19,9 @@ import {
 } from "lucide-react";
 import { PinLockScreen } from "@/components/PinLockScreen";
 import { Button } from "@/components/ui/button";
-import {
-  DEFAULT_SETTINGS,
-  SettingsSchema,
-  type LedgerSettings,
-} from "@/lib/validation";
-
-const SETTINGS_STORAGE_KEY = "kalyana-kuri-settings-v1";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { applyThemeToDocument, loadLocalSettings } from "@/lib/theme";
+import { DEFAULT_SETTINGS, type LedgerSettings } from "@/lib/validation";
 
 interface McpLogRow {
   id: string;
@@ -59,26 +55,26 @@ export function McpSettingsApp({ initialAuthenticated }: McpSettingsAppProps) {
   const [data, setData] = React.useState<McpCredentialsState | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [busyAction, setBusyAction] = React.useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = React.useState<
+    "regenerate" | "revoke" | "clear_logs" | null
+  >(null);
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
-      try {
-        const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
-        if (raw) {
-          const parsed = SettingsSchema.safeParse(JSON.parse(raw));
-          if (parsed.success) setSettings(parsed.data);
-        }
-      } catch {
-        // Ignore
-      }
+      setSettings(loadLocalSettings());
     }, 0);
     return () => clearTimeout(timer);
   }, []);
 
   React.useEffect(() => {
-    document.documentElement.setAttribute("data-theme", settings.theme);
+    applyThemeToDocument(settings.theme);
+    if (settings.theme !== "system") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const handler = () => applyThemeToDocument("system");
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
   }, [settings.theme]);
 
   const fetchCredentials = React.useCallback(async () => {
@@ -179,6 +175,7 @@ export function McpSettingsApp({ initialAuthenticated }: McpSettingsAppProps) {
       setErrorMsg("Network error while performing action.");
     } finally {
       setBusyAction(null);
+      setConfirmAction(null);
     }
   };
 
@@ -199,7 +196,7 @@ export function McpSettingsApp({ initialAuthenticated }: McpSettingsAppProps) {
               <ArrowLeft className="h-5 w-5" />
             </Link>
             <div>
-              <h1 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
+              <h1 className="text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg">
                 MCP Server & OAuth
               </h1>
               <p className="text-[11px] text-[var(--text-secondary)]">
@@ -417,7 +414,7 @@ export function McpSettingsApp({ initialAuthenticated }: McpSettingsAppProps) {
                     variant="outline"
                     size="sm"
                     disabled={busyAction !== null}
-                    onClick={() => void handleAction("regenerate")}
+                    onClick={() => setConfirmAction("regenerate")}
                   >
                     <KeyRound className="h-3.5 w-3.5" />
                     {busyAction === "regenerate"
@@ -431,7 +428,7 @@ export function McpSettingsApp({ initialAuthenticated }: McpSettingsAppProps) {
                       variant="danger"
                       size="sm"
                       disabled={busyAction !== null}
-                      onClick={() => void handleAction("revoke")}
+                      onClick={() => setConfirmAction("revoke")}
                     >
                       <Ban className="h-3.5 w-3.5" />
                       {busyAction === "revoke" ? "Revoking..." : "Revoke"}
@@ -496,7 +493,7 @@ export function McpSettingsApp({ initialAuthenticated }: McpSettingsAppProps) {
                   variant="ghost"
                   size="sm"
                   disabled={busyAction !== null}
-                  onClick={() => void handleAction("clear_logs")}
+                  onClick={() => setConfirmAction("clear_logs")}
                   className="text-red-600 hover:bg-red-500/10 hover:text-red-600"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -551,6 +548,37 @@ export function McpSettingsApp({ initialAuthenticated }: McpSettingsAppProps) {
           )}
         </section>
       </main>
+
+      <ConfirmDialog
+        open={confirmAction !== null}
+        title={
+          confirmAction === "regenerate"
+            ? "Regenerate MCP Credentials?"
+            : confirmAction === "revoke"
+              ? "Revoke MCP Access?"
+              : "Clear MCP Activity Logs?"
+        }
+        description={
+          confirmAction === "regenerate"
+            ? "Your previous Client ID & Secret will stop working immediately."
+            : confirmAction === "revoke"
+              ? "All connected LLMs and OAuth tokens will be blocked immediately."
+              : "This will permanently clear all recorded MCP audit logs."
+        }
+        confirmLabel={
+          confirmAction === "regenerate"
+            ? "Yes, Regenerate"
+            : confirmAction === "revoke"
+              ? "Yes, Revoke"
+              : "Yes, Clear"
+        }
+        variant={confirmAction === "regenerate" ? "primary" : "danger"}
+        busy={busyAction !== null}
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={() => {
+          if (confirmAction) void handleAction(confirmAction);
+        }}
+      />
     </div>
   );
 }

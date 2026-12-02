@@ -144,15 +144,29 @@ export class MongooseTransactionRepository implements ITransactionRepository {
           score: scoreTransactionMatch(doc, searchRaw, tokens),
         }))
         .filter((entry) => entry.score >= minThreshold)
-        .sort((a, b) => b.score - a.score);
+        .sort(
+          (a, b) =>
+            b.score - a.score ||
+            (a.doc.bookNumber ?? 1) - (b.doc.bookNumber ?? 1) ||
+            a.doc.pageNumber - b.doc.pageNumber ||
+            String(a.doc._id).localeCompare(String(b.doc._id))
+        );
 
-      const paginated = scored
+      const seenIds = new Set<string>();
+      const uniqueScored = scored.filter((entry) => {
+        const id = String(entry.doc._id);
+        if (seenIds.has(id)) return false;
+        seenIds.add(id);
+        return true;
+      });
+
+      const paginated = uniqueScored
         .slice(filters.skip, filters.skip + filters.limit)
         .map((entry) => toTransactionDTO(entry.doc));
 
       return {
         items: paginated,
-        totalMatching: scored.length,
+        totalMatching: uniqueScored.length,
         kpi,
       };
     }

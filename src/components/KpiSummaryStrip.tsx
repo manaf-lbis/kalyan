@@ -43,7 +43,7 @@ export function KpiSummaryStrip({ kpi, settings }: KpiSummaryStripProps) {
             </span>
           </div>
 
-          <p className="mt-3 text-3xl font-bold tracking-tight tabular-nums text-[var(--text-primary)]">
+          <p className="mt-2.5 text-2xl font-bold tracking-tight tabular-nums text-[var(--text-primary)] sm:text-3xl">
             {formatCurrency(kpi.totalReceivedAmount, settings.currencyFormat)}
           </p>
 
@@ -99,7 +99,7 @@ export function KpiSummaryStrip({ kpi, settings }: KpiSummaryStripProps) {
               Returned
             </p>
             <p
-              className="mt-1 text-xl font-bold tracking-tight tabular-nums sm:text-2xl"
+              className="mt-1 text-lg font-bold tracking-tight tabular-nums sm:text-2xl"
               style={{ color: settings.returnedYesColor }}
             >
               {formatCurrency(kpi.returnedAmount, settings.currencyFormat)}
@@ -142,7 +142,7 @@ export function KpiSummaryStrip({ kpi, settings }: KpiSummaryStripProps) {
               Pending Return
             </p>
             <p
-              className="mt-1 text-xl font-bold tracking-tight tabular-nums sm:text-2xl"
+              className="mt-1 text-lg font-bold tracking-tight tabular-nums sm:text-2xl"
               style={{ color: settings.returnedNoColor }}
             >
               {formatCurrency(kpi.pendingAmount, settings.currencyFormat)}

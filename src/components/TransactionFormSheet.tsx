@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { TransactionInputSchema, type TransactionInput } from "@/lib/validation";
@@ -49,6 +50,10 @@ export function TransactionFormSheet({
   );
   const [error, setError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
+  const [pendingUpdate, setPendingUpdate] = React.useState<TransactionInput | null>(
+    null
+  );
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = React.useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,12 +79,32 @@ export function TransactionFormSheet({
       return;
     }
 
+    if (editing) {
+      setPendingUpdate(parsed.data);
+      return;
+    }
+
     setSaving(true);
     try {
-      await onSubmit(parsed.data, editing?.id);
+      await onSubmit(parsed.data);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save entry");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleConfirmedUpdate = async () => {
+    if (!editing || !pendingUpdate) return;
+    setSaving(true);
+    try {
+      await onSubmit(pendingUpdate, editing.id);
+      setPendingUpdate(null);
+      onClose();
+    } catch (err) {
+      setPendingUpdate(null);
+      setError(err instanceof Error ? err.message : "Failed to update entry");
     } finally {
       setSaving(false);
     }
@@ -90,8 +115,10 @@ export function TransactionFormSheet({
     setSaving(true);
     try {
       await onDelete(editing.id);
+      setConfirmDeleteOpen(false);
       onClose();
     } catch (err) {
+      setConfirmDeleteOpen(false);
       setError(err instanceof Error ? err.message : "Failed to delete entry");
     } finally {
       setSaving(false);
@@ -243,7 +270,7 @@ export function TransactionFormSheet({
               variant="danger"
               size="sm"
               disabled={saving}
-              onClick={() => void handleDelete()}
+              onClick={() => setConfirmDeleteOpen(true)}
             >
               <Trash2 className="h-4 w-4" />
               Delete
@@ -262,6 +289,27 @@ export function TransactionFormSheet({
           </div>
         </div>
       </form>
+
+      <ConfirmDialog
+        open={Boolean(pendingUpdate)}
+        title="Confirm Update"
+        description={`Save changes to ${editing?.name ?? "this entry"}?`}
+        confirmLabel="Yes, Update"
+        busy={saving}
+        onCancel={() => setPendingUpdate(null)}
+        onConfirm={() => void handleConfirmedUpdate()}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title="Confirm Delete"
+        description={`Soft-delete ${editing?.name ?? "this entry"} from the ledger?`}
+        confirmLabel="Yes, Delete"
+        variant="danger"
+        busy={saving}
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => void handleDelete()}
+      />
     </Sheet>
   );
 }

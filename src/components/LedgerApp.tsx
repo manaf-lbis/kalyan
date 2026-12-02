@@ -2,22 +2,21 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { FileJson, Plus, Search, User, X } from "lucide-react";
+import { FileJson, Loader2, Plus, Search, User, X } from "lucide-react";
 import { LedgerFeed } from "@/components/LedgerFeed";
 import { PinLockScreen } from "@/components/PinLockScreen";
 import { ReturnToggleSheet } from "@/components/ReturnToggleSheet";
 import { TransactionFormSheet } from "@/components/TransactionFormSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { applyThemeToDocument, loadLocalSettings } from "@/lib/theme";
 import {
   DEFAULT_SETTINGS,
-  SettingsSchema,
   type LedgerSettings,
   type TransactionInput,
 } from "@/lib/validation";
 import type { TransactionDTO, TransactionListResult } from "@/types/ledger";
 
-const SETTINGS_STORAGE_KEY = "kalyana-kuri-settings-v1";
 const PAGE_SIZE = 25;
 const SEARCH_DEBOUNCE_MS = 350;
 
@@ -55,23 +54,18 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
-      try {
-        const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
-        if (raw) {
-          const parsed = SettingsSchema.safeParse(JSON.parse(raw));
-          if (parsed.success) {
-            setSettings(parsed.data);
-          }
-        }
-      } catch {
-        // Ignore corrupt localStorage
-      }
+      setSettings(loadLocalSettings());
     }, 0);
     return () => clearTimeout(timer);
   }, []);
 
   React.useEffect(() => {
-    document.documentElement.setAttribute("data-theme", settings.theme);
+    applyThemeToDocument(settings.theme);
+    if (settings.theme !== "system") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const handler = () => applyThemeToDocument("system");
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
   }, [settings.theme]);
 
   // Debounce search input (350ms)
@@ -155,34 +149,14 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
   }, [authenticated, fetchPage]);
 
   const hasMore = items.length < totalMatching;
+  const isSearching =
+    searchQuery.trim().length > 0 &&
+    (loading || searchQuery.trim() !== debouncedSearch);
 
   const handleLoadMore = React.useCallback(() => {
     if (loading || loadingMore || !hasMore) return;
     void fetchPage(items.length, true);
   }, [fetchPage, hasMore, items.length, loading, loadingMore]);
-
-  React.useEffect(() => {
-    if (!authenticated) return;
-    void fetch("/api/settings", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { settings?: LedgerSettings } | null) => {
-        if (data?.settings) {
-          const parsed = SettingsSchema.safeParse(data.settings);
-          if (parsed.success) {
-            setSettings(parsed.data);
-            try {
-              localStorage.setItem(
-                SETTINGS_STORAGE_KEY,
-                JSON.stringify(parsed.data)
-              );
-            } catch {
-              // Ignore
-            }
-          }
-        }
-      })
-      .catch(() => {});
-  }, [authenticated]);
 
   const handleOptimisticReturnToggle = async (
     tx: TransactionDTO,
@@ -256,7 +230,7 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-page)]/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
           <div className="min-w-0">
-            <h1 className="truncate text-lg font-bold tracking-tight text-[var(--text-primary)]">
+            <h1 className="truncate text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg">
               Gift Box
             </h1>
             <p className="text-[11px] text-[var(--text-secondary)]">
@@ -322,9 +296,16 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search name, veettuperu, remarks (fuzzy)..."
-                className="pl-10 pr-9"
+                className="pl-10 pr-10 text-xs sm:text-sm"
               />
-              {searchQuery && (
+              {isSearching ? (
+                <span
+                  aria-label="Searching"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--accent-primary)]"
+                >
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                </span>
+              ) : searchQuery ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -332,11 +313,11 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
                     setDebouncedSearch("");
                   }}
                   aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
-              )}
+              ) : null}
             </div>
 
             <div className="flex items-center gap-2">

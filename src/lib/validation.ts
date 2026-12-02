@@ -168,6 +168,7 @@ export const PinVerifySchema = z.strictObject({
 });
 
 export const ThemePaletteEnum = z.enum([
+  "system",
   "monochrome",
   "emerald-kerala",
   "warm-terracotta",
@@ -175,7 +176,7 @@ export const ThemePaletteEnum = z.enum([
 ]);
 
 export const SettingsSchema = z.strictObject({
-  theme: ThemePaletteEnum.default("emerald-kerala"),
+  theme: ThemePaletteEnum.default("system"),
   density: z.enum(["comfortable", "compact"]).default("comfortable"),
   currencyFormat: z.enum(["en-IN", "plain"]).default("en-IN"),
   returnedYesColor: z
@@ -193,7 +194,7 @@ export const SettingsSchema = z.strictObject({
 export type LedgerSettings = z.infer<typeof SettingsSchema>;
 
 export const DEFAULT_SETTINGS: LedgerSettings = {
-  theme: "emerald-kerala",
+  theme: "system",
   density: "comfortable",
   currencyFormat: "en-IN",
   returnedYesColor: "#10b981",

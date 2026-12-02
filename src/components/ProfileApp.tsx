@@ -7,13 +7,12 @@ import { KpiSummaryStrip } from "@/components/KpiSummaryStrip";
 import { PinLockScreen } from "@/components/PinLockScreen";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import {
-  DEFAULT_SETTINGS,
-  SettingsSchema,
-  type LedgerSettings,
-} from "@/lib/validation";
+  applyThemeToDocument,
+  loadLocalSettings,
+  saveLocalSettings,
+} from "@/lib/theme";
+import { DEFAULT_SETTINGS, type LedgerSettings } from "@/lib/validation";
 import type { LedgerKpiSummary, TransactionListResult } from "@/types/ledger";
-
-const SETTINGS_STORAGE_KEY = "kalyana-kuri-settings-v1";
 
 const EMPTY_KPI: LedgerKpiSummary = {
   totalReceivedAmount: 0,
@@ -35,23 +34,18 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
-      try {
-        const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
-        if (raw) {
-          const parsed = SettingsSchema.safeParse(JSON.parse(raw));
-          if (parsed.success) {
-            setSettings(parsed.data);
-          }
-        }
-      } catch {
-        // Ignore corrupt localStorage
-      }
+      setSettings(loadLocalSettings());
     }, 0);
     return () => clearTimeout(timer);
   }, []);
 
   React.useEffect(() => {
-    document.documentElement.setAttribute("data-theme", settings.theme);
+    applyThemeToDocument(settings.theme);
+    if (settings.theme !== "system") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const handler = () => applyThemeToDocument("system");
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
   }, [settings.theme]);
 
   const fetchKpi = React.useCallback(async () => {
@@ -82,41 +76,9 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
     return () => clearTimeout(timer);
   }, [authenticated, fetchKpi]);
 
-  React.useEffect(() => {
-    if (!authenticated) return;
-    void fetch("/api/settings", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { settings?: LedgerSettings } | null) => {
-        if (data?.settings) {
-          const parsed = SettingsSchema.safeParse(data.settings);
-          if (parsed.success) {
-            setSettings(parsed.data);
-            try {
-              localStorage.setItem(
-                SETTINGS_STORAGE_KEY,
-                JSON.stringify(parsed.data)
-              );
-            } catch {
-              // Ignore
-            }
-          }
-        }
-      })
-      .catch(() => {});
-  }, [authenticated]);
-
   const handleSettingsChange = React.useCallback((next: LedgerSettings) => {
     setSettings(next);
-    try {
-      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore
-    }
-    void fetch("/api/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(next),
-    }).catch(() => {});
+    saveLocalSettings(next);
   }, []);
 
   const handleLockWorkspace = async () => {
@@ -149,7 +111,7 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
               <ArrowLeft className="h-5 w-5" />
             </Link>
             <div>
-              <h1 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
+              <h1 className="text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg">
                 Profile & Stats
               </h1>
               <p className="text-[11px] text-[var(--text-secondary)]">

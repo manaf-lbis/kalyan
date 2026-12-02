@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Download, Lock, RotateCcw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DEFAULT_SETTINGS, type LedgerSettings } from "@/lib/validation";
 
 interface SettingsPanelProps {
@@ -17,6 +18,7 @@ const THEMES: Array<{
   label: string;
   swatch: string;
 }> = [
+  { id: "system", label: "System (Auto)", swatch: "#065f46" },
   { id: "emerald-kerala", label: "Emerald Kerala", swatch: "#065f46" },
   { id: "monochrome", label: "Minimal Mono", swatch: "#0f172a" },
   { id: "warm-terracotta", label: "Warm Terracotta", swatch: "#c2410c" },
@@ -31,6 +33,7 @@ export function SettingsPanel({
 }: SettingsPanelProps) {
   const [dedupeMsg, setDedupeMsg] = React.useState<string | null>(null);
   const [deduping, setDeduping] = React.useState(false);
+  const [confirmDedupeOpen, setConfirmDedupeOpen] = React.useState(false);
 
   const handleDedupe = async () => {
     if (!onDeduplicate) return;
@@ -47,6 +50,7 @@ export function SettingsPanel({
       setDedupeMsg("Failed to check duplicates");
     } finally {
       setDeduping(false);
+      setConfirmDedupeOpen(false);
     }
   };
 
@@ -232,7 +236,7 @@ export function SettingsPanel({
               variant="outline"
               size="sm"
               disabled={deduping}
-              onClick={() => void handleDedupe()}
+              onClick={() => setConfirmDedupeOpen(true)}
               className="w-full"
             >
               <Sparkles className="h-3.5 w-3.5" />
@@ -268,6 +272,17 @@ export function SettingsPanel({
           Lock Workspace
         </Button>
       </div>
+
+      <ConfirmDialog
+        open={confirmDedupeOpen}
+        title="Remove Duplicate Entries?"
+        description="This will scan active entries and soft-delete exact duplicates, keeping the earliest record."
+        confirmLabel="Yes, Clean Up"
+        variant="danger"
+        busy={deduping}
+        onCancel={() => setConfirmDedupeOpen(false)}
+        onConfirm={() => void handleDedupe()}
+      />
     </section>
   );
 }
