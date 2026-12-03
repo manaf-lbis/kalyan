@@ -109,11 +109,11 @@ export function LedgerFeed({
 
   if (loading && items.length === 0) {
     return (
-      <div className="space-y-2.5">
-        {Array.from({ length: 5 }).map((_, i) => (
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {Array.from({ length: 6 }).map((_, i) => (
           <div
             key={i}
-            className="h-24 animate-pulse rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]"
+            className="h-24 animate-pulse rounded-2xl border border-[var(--border-subtle)]/70 bg-[var(--bg-card)]/60 backdrop-blur-md"
           />
         ))}
       </div>
@@ -122,7 +122,7 @@ export function LedgerFeed({
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)] px-6 py-14 text-center">
+      <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)]/70 px-6 py-14 text-center backdrop-blur-md">
         <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--bg-muted)] text-[var(--text-secondary)]">
           <BookOpen className="h-6 w-6" />
         </span>
@@ -130,7 +130,7 @@ export function LedgerFeed({
           No kuri entries found
         </p>
         <p className="mt-1 max-w-xs text-xs text-[var(--text-secondary)]">
-          Try clearing your filters, tap Add Entry below, or open Profile to bulk
+          Try clearing your filters, tap Add Entry below, or open Bulk Import to
           import notebook pages.
         </p>
       </div>
@@ -139,8 +139,8 @@ export function LedgerFeed({
 
   return (
     <>
-      {/* Mobile Long-Press Card List */}
-      <div className="space-y-2.5 md:hidden">
+      {/* Unified Responsive Glassmorphism Card Grid (Mobile + Desktop) */}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {items.map((tx) => {
           const badgeColor = tx.returned
             ? settings.returnedYesColor
@@ -149,22 +149,44 @@ export function LedgerFeed({
           return (
             <div
               key={tx.id}
+              role="button"
+              tabIndex={0}
               onTouchStart={(e) => handleMobileTouchStart(tx, e)}
               onTouchMove={handleMobileTouchMove}
               onTouchEnd={cancelLongPress}
               onTouchCancel={cancelLongPress}
               onContextMenu={(e) => e.preventDefault()}
-              className={`group relative select-none overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] transition-all active:scale-[0.99] ${
-                isCompact ? "p-3" : "p-3.5"
+              onClick={() => {
+                if (
+                  typeof window !== "undefined" &&
+                  window.matchMedia("(min-width: 768px)").matches
+                ) {
+                  onTapEdit(tx);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onTapEdit(tx);
+                }
+              }}
+              className={`group relative select-none overflow-hidden rounded-2xl border border-[var(--border-subtle)]/80 bg-[color-mix(in_srgb,var(--bg-card)_78%,transparent)] shadow-[0_6px_24px_-10px_rgba(0,0,0,0.12)] backdrop-blur-md transition-all active:scale-[0.99] md:cursor-pointer md:hover:-translate-y-0.5 md:hover:border-[var(--text-secondary)]/35 md:hover:shadow-[0_12px_28px_-12px_rgba(0,0,0,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/40 ${
+                isCompact ? "p-3" : "p-3.5 sm:p-4"
               }`}
             >
+              {/* Subtle glass highlight sheen */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/35 to-transparent"
+              />
+
               {/* Top Row: Avatar + Name + Book/Page + Amount */}
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
                   <span
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[11px] font-bold tracking-wide"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[11px] font-bold tracking-wide backdrop-blur-xs"
                     style={{
-                      backgroundColor: hexToRgba(badgeColor, 0.12),
+                      backgroundColor: hexToRgba(badgeColor, 0.14),
                       color: badgeColor,
                     }}
                   >
@@ -172,13 +194,11 @@ export function LedgerFeed({
                   </span>
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <h3 className="truncate text-sm font-semibold tracking-tight text-[var(--text-primary)]">
-                        {tx.name}
-                      </h3>
-                    </div>
+                    <h3 className="truncate text-sm font-semibold tracking-tight text-[var(--text-primary)]">
+                      {tx.name}
+                    </h3>
                     <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
-                      <span className="rounded-md bg-[var(--bg-muted)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-secondary)]">
+                      <span className="rounded-md bg-[var(--bg-muted)]/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-secondary)]">
                         B{tx.bookNumber}·p.{tx.pageNumber}
                       </span>
                       {settings.showAddress && tx.address && (
@@ -201,7 +221,9 @@ export function LedgerFeed({
               {/* Bottom Row: Remarks + 1-Tap Status Pill */}
               <div
                 className={`flex items-center justify-between gap-2 ${
-                  isCompact ? "mt-2.5" : "mt-3 pt-2.5 border-t border-[var(--border-subtle)]/60"
+                  isCompact
+                    ? "mt-2.5"
+                    : "mt-3 border-t border-[var(--border-subtle)]/50 pt-2.5"
                 }`}
               >
                 <div className="min-w-0 flex-1">
@@ -212,7 +234,8 @@ export function LedgerFeed({
                     </p>
                   ) : (
                     <span className="inline-flex items-center gap-0.5 text-[11px] text-[var(--text-secondary)]/70">
-                      Hold card to edit
+                      <span className="md:hidden">Hold card to edit</span>
+                      <span className="hidden md:inline">Click card to edit</span>
                       <ChevronRight className="h-3 w-3" />
                     </span>
                   )}
@@ -225,9 +248,9 @@ export function LedgerFeed({
                     e.stopPropagation();
                     onTapStatus(tx);
                   }}
-                  className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition active:scale-95 cursor-pointer"
+                  className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold backdrop-blur-xs transition active:scale-95 cursor-pointer"
                   style={{
-                    backgroundColor: hexToRgba(badgeColor, 0.14),
+                    backgroundColor: hexToRgba(badgeColor, 0.16),
                     color: badgeColor,
                   }}
                 >
@@ -251,113 +274,6 @@ export function LedgerFeed({
         })}
       </div>
 
-      {/* Desktop Clickable Table */}
-      <div className="hidden overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] md:block">
-        <table className="w-full border-collapse text-left text-sm">
-          <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 text-xs font-medium uppercase tracking-wider text-[var(--text-secondary)]">
-            <tr>
-              <th className="w-28 px-4 py-3">Book / Pg</th>
-              <th className="px-4 py-3">Name & House</th>
-              <th className="px-4 py-3">Remarks</th>
-              <th className="px-4 py-3 text-right">Amount</th>
-              <th className="w-44 px-4 py-3">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--border-subtle)]">
-            {items.map((tx) => {
-              const badgeColor = tx.returned
-                ? settings.returnedYesColor
-                : settings.returnedNoColor;
-
-              return (
-                <tr
-                  key={tx.id}
-                  onClick={() => onTapEdit(tx)}
-                  className="cursor-pointer transition hover:bg-[var(--bg-muted)]/40"
-                >
-                  <td
-                    className={`px-4 font-mono text-xs text-[var(--text-secondary)] ${
-                      isCompact ? "py-2.5" : "py-3.5"
-                    }`}
-                    style={{
-                      borderLeftWidth: 4,
-                      borderLeftColor: badgeColor,
-                    }}
-                  >
-                    B{tx.bookNumber} · #{tx.pageNumber}
-                  </td>
-                  <td className={isCompact ? "px-4 py-2.5" : "px-4 py-3.5"}>
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold"
-                        style={{
-                          backgroundColor: hexToRgba(badgeColor, 0.12),
-                          color: badgeColor,
-                        }}
-                      >
-                        {getInitials(tx.name)}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[var(--text-primary)]">
-                          {tx.name}
-                        </p>
-                        {tx.address && (
-                          <p className="text-xs text-[var(--text-secondary)]">
-                            {tx.address}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                  <td
-                    className={`max-w-xs truncate text-xs text-[var(--text-secondary)] ${
-                      isCompact ? "px-4 py-2.5" : "px-4 py-3.5"
-                    }`}
-                  >
-                    {tx.remarks || "—"}
-                  </td>
-                  <td
-                    className={`px-4 text-right font-bold tabular-nums text-[var(--text-primary)] ${
-                      isCompact ? "py-2.5" : "py-3.5"
-                    }`}
-                  >
-                    {formatCurrency(tx.amount, settings.currencyFormat)}
-                  </td>
-                  <td className={isCompact ? "px-4 py-2.5" : "px-4 py-3.5"}>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onTapStatus(tx);
-                      }}
-                      className="inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition hover:opacity-85 cursor-pointer"
-                      style={{
-                        backgroundColor: hexToRgba(badgeColor, 0.14),
-                        color: badgeColor,
-                      }}
-                    >
-                      {tx.returned ? (
-                        <>
-                          <Check className="h-3.5 w-3.5" />
-                          {tx.returnedAmount > 0
-                            ? `Yes · ${formatCurrency(tx.returnedAmount, settings.currencyFormat)}`
-                            : "Yes · Returned"}
-                        </>
-                      ) : (
-                        <>
-                          <Clock className="h-3.5 w-3.5" />
-                          No · Pending
-                        </>
-                      )}
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
       {/* Infinite Scroll Sentinel & Pagination Footer */}
       <div ref={sentinelRef} className="flex flex-col items-center py-4">
         {loadingMore && (
@@ -370,7 +286,7 @@ export function LedgerFeed({
           <button
             type="button"
             onClick={onLoadMore}
-            className="min-h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted)] cursor-pointer"
+            className="min-h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/80 px-4 text-xs font-medium text-[var(--text-primary)] backdrop-blur-md hover:bg-[var(--bg-muted)] cursor-pointer"
           >
             Load more ({items.length} of {totalMatching})
           </button>
