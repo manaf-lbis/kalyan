@@ -14,10 +14,10 @@ import { getClientRateLimitKey } from "@/lib/request-meta";
 import { McpClientModel } from "@/models/McpClient";
 
 const AuthorizeSchema = z.strictObject({
-  clientId: z.string().trim().min(1).max(80),
-  redirectUri: z.string().url().max(500),
-  state: z.string().max(500).optional().default(""),
-  codeChallenge: z.string().max(200).optional().default(""),
+  clientId: z.string().trim().min(1).max(128),
+  redirectUri: z.string().url().max(2048),
+  state: z.string().max(4096).optional().default(""),
+  codeChallenge: z.string().max(512).optional().default(""),
   codeChallengeMethod: z.string().max(16).optional().default("S256"),
   pin: z.string().regex(/^\d{6}$/, "PIN must be exactly 6 digits"),
 });
