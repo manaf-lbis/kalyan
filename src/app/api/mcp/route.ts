@@ -3,17 +3,25 @@ import { recordMcpLog, verifyMcpBearerToken } from "@/lib/mcp-auth";
 import { SearchQuerySchema } from "@/lib/validation";
 import { exportService, transactionService } from "@/services/container";
 
+const READ_ONLY_ANNOTATIONS = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
 const MCP_TOOLS = [
   {
     name: "search_ledger",
     description:
-      "Search Gift Box (Choonad) kalyana kuri entries (read-only) with typo-tolerant fuzzy & phonetic matching across name, address (veettuperu), remarks, bookNumber, and pageNumber.",
+      "Search Gift Box (Choonad) kalyana kuri entries (read-only) using the advanced Google-style ranking algorithm (Damerau-Levenshtein 2-3 typos, Malayalam-English phonetic & consonant skeleton, bigram & subsequence related matches) across name, address (veettuperu), remarks, bookNumber, pageNumber, and amount.",
+    annotations: READ_ONLY_ANNOTATIONS,
     inputSchema: {
       type: "object",
       properties: {
         q: {
           type: "string",
-          description: "Fuzzy search query (name, place, remarks, or amount)",
+          description: "Fuzzy/phonetic search query (name, place, remarks, or amount)",
         },
         bookNumber: {
           type: "integer",
@@ -30,6 +38,20 @@ const MCP_TOOLS = [
           enum: ["all", "true", "false"],
           default: "all",
         },
+        sort: {
+          type: "string",
+          enum: [
+            "relevance",
+            "page",
+            "amount-desc",
+            "amount-asc",
+            "name-asc",
+            "name-desc",
+            "recent",
+          ],
+          default: "relevance",
+          description: "Sort order (defaults to relevance when searching)",
+        },
         limit: { type: "integer", minimum: 1, maximum: 200, default: 25 },
         skip: { type: "integer", minimum: 0, default: 0 },
       },
@@ -39,12 +61,14 @@ const MCP_TOOLS = [
     name: "get_ledger_stats",
     description:
       "Get overall Gift Box KPI summary (read-only): totalReceivedAmount, totalCount, returnedAmount, returnedCount, pendingAmount, and pendingCount.",
+    annotations: READ_ONLY_ANNOTATIONS,
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "export_ledger_json",
     description:
       "Fetch all active (non-deleted) Gift Box ledger entries as JSON (read-only).",
+    annotations: READ_ONLY_ANNOTATIONS,
     inputSchema: { type: "object", properties: {} },
   },
 ];
@@ -135,7 +159,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       jsonrpc: "2.0",
       id: rpcId,
       result: {
-        protocolVersion: "2024-11-05",
+        protocolVersion: "2025-03-26",
         capabilities: { tools: {} },
         serverInfo: { name: "gift-box-choonad-mcp", version: "1.0.0" },
       },
