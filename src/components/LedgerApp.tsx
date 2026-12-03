@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { FileJson, Loader2, Plus, Search, User, X } from "lucide-react";
+import { ArrowUpDown, FileJson, Loader2, Plus, Search, User, X } from "lucide-react";
 import { LedgerFeed } from "@/components/LedgerFeed";
 import { PinLockScreen } from "@/components/PinLockScreen";
 import { ReturnToggleSheet } from "@/components/ReturnToggleSheet";
@@ -13,6 +13,7 @@ import { applyThemeToDocument, loadLocalSettings } from "@/lib/theme";
 import {
   DEFAULT_SETTINGS,
   type LedgerSettings,
+  type SortOption,
   type TransactionInput,
 } from "@/lib/validation";
 import type { TransactionDTO, TransactionListResult } from "@/types/ledger";
@@ -42,6 +43,7 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
   const [returnedFilter, setReturnedFilter] = React.useState<
     "all" | "false" | "true"
   >("all");
+  const [sortBy, setSortBy] = React.useState<SortOption>("relevance");
 
   // Sheets / Modals
   const [statusTarget, setStatusTarget] = React.useState<TransactionDTO | null>(
@@ -95,6 +97,7 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
         if (bookFilter !== "all") params.set("bookNumber", bookFilter);
         if (pageFilter.trim()) params.set("pageNumber", pageFilter.trim());
         params.set("returned", returnedFilter);
+        params.set("sort", sortBy);
         params.set("limit", String(PAGE_SIZE));
         params.set("skip", String(skip));
 
@@ -136,7 +139,14 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
         }
       }
     },
-    [authenticated, debouncedSearch, bookFilter, pageFilter, returnedFilter]
+    [
+      authenticated,
+      debouncedSearch,
+      bookFilter,
+      pageFilter,
+      returnedFilter,
+      sortBy,
+    ]
   );
 
   // Fetch first page whenever filters or auth change
@@ -359,9 +369,9 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
             </div>
           </div>
 
-          {/* Book Filter Pills + Clear Filters */}
+          {/* Book Filter Pills + Glassmorphic Sort + Clear Filters */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
                   { id: "all", label: "All Books" },
@@ -373,21 +383,41 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
                   key={b.id}
                   type="button"
                   onClick={() => setBookFilter(b.id)}
-                  className={`min-h-9 rounded-xl border px-3 text-xs font-medium transition cursor-pointer ${
+                  className={`min-h-8 rounded-xl border px-2.5 text-xs font-medium backdrop-blur-md transition cursor-pointer ${
                     bookFilter === b.id
-                      ? "border-[var(--accent-primary)] bg-[var(--accent-primary)]/10 text-[var(--text-primary)]"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      ? "border-[var(--accent-primary)] bg-[var(--accent-primary)]/12 text-[var(--text-primary)]"
+                      : "border-[var(--border-subtle)]/80 bg-[color-mix(in_srgb,var(--bg-card)_78%,transparent)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
                   {b.label}
                 </button>
               ))}
+
+              <div className="relative inline-flex items-center">
+                <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                <select
+                  aria-label="Sort entries"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as SortOption)}
+                  className="min-h-8 appearance-none rounded-xl border border-[var(--border-subtle)]/80 bg-[color-mix(in_srgb,var(--bg-card)_78%,transparent)] pl-7 pr-6 text-xs font-medium text-[var(--text-primary)] backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/40 cursor-pointer"
+                >
+                  <option value="relevance">
+                    {debouncedSearch ? "Sort: Best Match" : "Sort: Page #"}
+                  </option>
+                  <option value="amount-desc">Amount: High → Low</option>
+                  <option value="amount-asc">Amount: Low → High</option>
+                  <option value="name-asc">Name: A → Z</option>
+                  <option value="name-desc">Name: Z → A</option>
+                  <option value="recent">Recently Added</option>
+                </select>
+              </div>
             </div>
 
             {(searchQuery ||
               pageFilter ||
               bookFilter !== "all" ||
-              returnedFilter !== "all") && (
+              returnedFilter !== "all" ||
+              sortBy !== "relevance") && (
               <button
                 type="button"
                 onClick={() => {
@@ -396,10 +426,11 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
                   setPageFilter("");
                   setBookFilter("all");
                   setReturnedFilter("all");
+                  setSortBy("relevance");
                 }}
-                className="min-h-9 rounded-xl px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                className="min-h-8 rounded-xl px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)] cursor-pointer"
               >
-                Reset filters
+                Reset
               </button>
             )}
           </div>

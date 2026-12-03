@@ -36,23 +36,36 @@ function scoreTransactionMatch(
   doc: ITransaction,
   fullQuery: string,
   tokens: string[]
-): number {
+): { rawScore: number; matchScore: number; matchLabel: string } {
   const nameLower = doc.name.toLowerCase();
   const addrLower = (doc.address ?? "").toLowerCase();
   const remarksLower = (doc.remarks ?? "").toLowerCase();
 
   let score = 0;
+  let isExactPhrase = false;
 
   // Full-phrase bonuses
-  if (nameLower === fullQuery) score += 140;
-  else if (nameLower.startsWith(fullQuery)) score += 90;
-  else if (nameLower.includes(fullQuery)) score += 65;
+  if (nameLower === fullQuery) {
+    score += 150;
+    isExactPhrase = true;
+  } else if (nameLower.startsWith(fullQuery)) {
+    score += 105;
+    isExactPhrase = true;
+  } else if (nameLower.includes(fullQuery)) {
+    score += 75;
+  }
 
-  if (addrLower === fullQuery) score += 115;
-  else if (addrLower.startsWith(fullQuery)) score += 75;
-  else if (addrLower.includes(fullQuery)) score += 55;
+  if (addrLower === fullQuery) {
+    score += 125;
+    isExactPhrase = true;
+  } else if (addrLower.startsWith(fullQuery)) {
+    score += 85;
+  } else if (addrLower.includes(fullQuery)) {
+    score += 60;
+  }
 
   let matchedTokenCount = 0;
+  let maxSingleSim = 0;
 
   for (const token of tokens) {
     const nameSim = bestFieldTokenSimilarity(token, nameLower);
@@ -60,29 +73,54 @@ function scoreTransactionMatch(
     const remarksSim = bestFieldTokenSimilarity(token, remarksLower);
 
     const bestSim = Math.max(nameSim, addrSim, remarksSim);
-    if (bestSim >= 0.42) {
+    if (bestSim > maxSingleSim) maxSingleSim = bestSim;
+    if (bestSim >= 0.32) {
       matchedTokenCount++;
     }
 
-    score += nameSim * 48;
-    score += addrSim * 40;
-    score += remarksSim * 18;
+    score += nameSim * 52;
+    score += addrSim * 44;
+    score += remarksSim * 22;
 
     if (/^\d+$/.test(token)) {
-      if (doc.amount === Number(token)) score += 35;
-      else if (String(doc.amount).includes(token)) score += 18;
+      if (doc.amount === Number(token)) {
+        score += 45;
+        matchedTokenCount++;
+        maxSingleSim = Math.max(maxSingleSim, 0.95);
+      } else if (String(doc.amount).includes(token)) {
+        score += 20;
+        matchedTokenCount++;
+      }
     }
   }
 
   // Boost records that match all query tokens (vs. partial related matches)
   if (tokens.length > 1 && matchedTokenCount === tokens.length) {
-    score += 40;
+    score += 45;
   }
 
-  return score;
+  // Normalize to 1..100 confidence percentage
+  const theoreticalMax = 150 + tokens.length * 52 + (tokens.length > 1 ? 45 : 0);
+  const matchScore = Math.min(
+    100,
+    Math.max(15, Math.round((score / Math.max(80, theoreticalMax * 0.55)) * 100))
+  );
+
+  const matchLabel = isExactPhrase || matchScore >= 90
+    ? "Exact"
+    : maxSingleSim >= 0.75
+      ? "Strong"
+      : maxSingleSim >= 0.5
+        ? "Fuzzy"
+        : "Related";
+
+  return { rawScore: score, matchScore, matchLabel };
 }
 
-function toTransactionDTO(doc: ITransaction): TransactionDTO {
+function toTransactionDTO(
+  doc: ITransaction,
+  matchInfo?: { matchScore: number; matchLabel: string }
+): TransactionDTO {
   return {
     id: String(doc._id),
     name: doc.name,
@@ -93,6 +131,12 @@ function toTransactionDTO(doc: ITransaction): TransactionDTO {
     remarks: doc.remarks ?? "",
     returned: Boolean(doc.returned),
     returnedAmount: doc.returnedAmount ?? (doc.returned ? doc.amount : 0),
+    ...(matchInfo
+      ? {
+          matchScore: matchInfo.matchScore,
+          matchLabel: matchInfo.matchLabel,
+        }
+      : {}),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };
@@ -137,20 +181,43 @@ export class MongooseTransactionRepository implements ITransactionRepository {
         this.getKpiSummary(),
       ]);
 
-      const minThreshold = 18;
+      const minThreshold = 6;
       const scored = candidates
         .map((doc) => ({
           doc,
-          score: scoreTransactionMatch(doc, searchRaw, tokens),
+          ...scoreTransactionMatch(doc, searchRaw, tokens),
         }))
-        .filter((entry) => entry.score >= minThreshold)
-        .sort(
-          (a, b) =>
-            b.score - a.score ||
+        .filter((entry) => entry.rawScore >= minThreshold)
+        .sort((a, b) => {
+          const sortMode = filters.sort ?? "relevance";
+          if (sortMode === "amount-desc") {
+            return b.doc.amount - a.doc.amount;
+          }
+          if (sortMode === "amount-asc") {
+            return a.doc.amount - b.doc.amount;
+          }
+          if (sortMode === "name-asc") {
+            return a.doc.name.localeCompare(b.doc.name);
+          }
+          if (sortMode === "name-desc") {
+            return b.doc.name.localeCompare(a.doc.name);
+          }
+          if (sortMode === "recent") {
+            return b.doc.createdAt.getTime() - a.doc.createdAt.getTime();
+          }
+          if (sortMode === "page") {
+            return (
+              (a.doc.bookNumber ?? 1) - (b.doc.bookNumber ?? 1) ||
+              a.doc.pageNumber - b.doc.pageNumber
+            );
+          }
+          return (
+            b.rawScore - a.rawScore ||
             (a.doc.bookNumber ?? 1) - (b.doc.bookNumber ?? 1) ||
             a.doc.pageNumber - b.doc.pageNumber ||
             String(a.doc._id).localeCompare(String(b.doc._id))
-        );
+          );
+        });
 
       const seenIds = new Set<string>();
       const seenEntries = new Set<string>();
@@ -174,7 +241,12 @@ export class MongooseTransactionRepository implements ITransactionRepository {
 
       const paginated = uniqueScored
         .slice(filters.skip, filters.skip + filters.limit)
-        .map((entry) => toTransactionDTO(entry.doc));
+        .map((entry) =>
+          toTransactionDTO(entry.doc, {
+            matchScore: entry.matchScore,
+            matchLabel: entry.matchLabel,
+          })
+        );
 
       return {
         items: paginated,
@@ -183,9 +255,22 @@ export class MongooseTransactionRepository implements ITransactionRepository {
       };
     }
 
+    const sortSpec: Record<string, 1 | -1> =
+      filters.sort === "amount-desc"
+        ? { amount: -1, _id: 1 }
+        : filters.sort === "amount-asc"
+          ? { amount: 1, _id: 1 }
+          : filters.sort === "name-asc"
+            ? { name: 1, _id: 1 }
+            : filters.sort === "name-desc"
+              ? { name: -1, _id: 1 }
+              : filters.sort === "recent"
+                ? { createdAt: -1, _id: 1 }
+                : { bookNumber: 1, pageNumber: 1, createdAt: -1, _id: 1 };
+
     const [docs, totalMatching, kpi] = await Promise.all([
       TransactionModel.find(query)
-        .sort({ bookNumber: 1, pageNumber: 1, createdAt: -1, _id: 1 })
+        .sort(sortSpec)
         .skip(filters.skip)
         .limit(filters.limit)
         .exec(),
@@ -194,7 +279,7 @@ export class MongooseTransactionRepository implements ITransactionRepository {
     ]);
 
     return {
-      items: docs.map(toTransactionDTO),
+      items: docs.map((doc) => toTransactionDTO(doc)),
       totalMatching,
       kpi,
     };
@@ -415,6 +500,6 @@ export class MongooseTransactionRepository implements ITransactionRepository {
     })
       .sort({ bookNumber: 1, pageNumber: 1, createdAt: 1 })
       .exec();
-    return docs.map(toTransactionDTO);
+    return docs.map((doc) => toTransactionDTO(doc));
   }
 }

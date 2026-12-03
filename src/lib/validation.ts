@@ -154,11 +154,24 @@ export const BulkDraftPatchSchema = z
 export type BulkDraftReplaceInput = z.infer<typeof BulkDraftReplaceSchema>;
 export type BulkDraftPatchInput = z.infer<typeof BulkDraftPatchSchema>;
 
+export const SortOptionEnum = z.enum([
+  "relevance",
+  "page",
+  "amount-desc",
+  "amount-asc",
+  "name-asc",
+  "name-desc",
+  "recent",
+]);
+
+export type SortOption = z.infer<typeof SortOptionEnum>;
+
 export const SearchQuerySchema = z.strictObject({
   q: z.string().trim().max(120).optional().default(""),
   bookNumber: z.coerce.number().int().min(1).max(2).optional(),
   pageNumber: z.coerce.number().int().min(1).max(100_000).optional(),
   returned: z.enum(["all", "true", "false"]).optional().default("all"),
+  sort: SortOptionEnum.optional().default("relevance"),
   limit: z.coerce.number().int().min(1).max(200).optional().default(50),
   skip: z.coerce.number().int().min(0).max(100_000).optional().default(0),
 });

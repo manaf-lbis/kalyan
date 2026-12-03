@@ -107,14 +107,29 @@ export function LedgerFeed({
     return () => observer.disconnect();
   }, [hasMore, loading, loadingMore, onLoadMore]);
 
-  if (loading && items.length === 0) {
+  if (loading) {
     return (
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {Array.from({ length: 6 }).map((_, i) => (
           <div
             key={i}
-            className="h-24 animate-pulse rounded-2xl border border-[var(--border-subtle)]/70 bg-[var(--bg-card)]/60 backdrop-blur-md"
-          />
+            className="space-y-3 rounded-2xl border border-[var(--border-subtle)]/70 bg-[color-mix(in_srgb,var(--bg-card)_70%,transparent)] p-3.5 backdrop-blur-md"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 animate-pulse rounded-xl bg-[var(--bg-muted)]" />
+                <div className="space-y-1.5">
+                  <div className="h-3.5 w-28 animate-pulse rounded-md bg-[var(--bg-muted)]" />
+                  <div className="h-2.5 w-20 animate-pulse rounded-md bg-[var(--bg-muted)]" />
+                </div>
+              </div>
+              <div className="h-5 w-16 animate-pulse rounded-md bg-[var(--bg-muted)]" />
+            </div>
+            <div className="flex items-center justify-between border-t border-[var(--border-subtle)]/40 pt-2.5">
+              <div className="h-2.5 w-24 animate-pulse rounded-md bg-[var(--bg-muted)]" />
+              <div className="h-6 w-20 animate-pulse rounded-full bg-[var(--bg-muted)]" />
+            </div>
+          </div>
         ))}
       </div>
     );
@@ -194,9 +209,16 @@ export function LedgerFeed({
                   </span>
 
                   <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-sm font-semibold tracking-tight text-[var(--text-primary)]">
-                      {tx.name}
-                    </h3>
+                    <div className="flex items-center gap-1.5">
+                      <h3 className="truncate text-sm font-semibold tracking-tight text-[var(--text-primary)]">
+                        {tx.name}
+                      </h3>
+                      {tx.matchLabel && tx.matchScore !== undefined && (
+                        <span className="shrink-0 rounded-full bg-[var(--accent-primary)]/10 px-1.5 py-0.5 text-[9px] font-medium tracking-tight text-[var(--accent-primary)]">
+                          {tx.matchScore}% · {tx.matchLabel}
+                        </span>
+                      )}
+                    </div>
                     <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
                       <span className="rounded-md bg-[var(--bg-muted)]/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-secondary)]">
                         B{tx.bookNumber}·p.{tx.pageNumber}

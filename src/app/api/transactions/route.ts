@@ -16,6 +16,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       bookNumber: sp.get("bookNumber") ?? undefined,
       pageNumber: sp.get("pageNumber") ?? undefined,
       returned: sp.get("returned") ?? "all",
+      sort: sp.get("sort") ?? "relevance",
       limit: sp.get("limit") ?? 50,
       skip: sp.get("skip") ?? 0,
     };

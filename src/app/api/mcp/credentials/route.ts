@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { requireWorkspaceAuth } from "@/lib/auth";
@@ -45,7 +46,9 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       });
     }
 
-    const logs = await McpLogModel.find({})
+    const logs = await McpLogModel.find({
+      isDeleted: mongoose.trusted({ $ne: true }),
+    })
       .sort({ createdAt: -1 })
       .limit(50)
       .lean()
@@ -87,7 +90,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const { action } = CredentialActionSchema.parse(body);
 
     if (action === "clear_logs") {
-      await McpLogModel.deleteMany({}).exec();
+      await McpLogModel.updateMany(
+        { isDeleted: mongoose.trusted({ $ne: true }) },
+        { $set: { isDeleted: true, deletedAt: new Date() } }
+      ).exec();
       return NextResponse.json({ cleared: true }, { status: 200 });
     }
 

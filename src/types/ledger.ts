@@ -1,3 +1,5 @@
+import type { SortOption } from "@/lib/validation";
+
 export interface TransactionDTO {
   id: string;
   name: string;
@@ -8,6 +10,8 @@ export interface TransactionDTO {
   remarks: string;
   returned: boolean;
   returnedAmount: number;
+  matchScore?: number;
+  matchLabel?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -26,6 +30,7 @@ export interface TransactionQueryFilters {
   bookNumber?: number;
   pageNumber?: number;
   returned?: "all" | "true" | "false";
+  sort?: SortOption;
   limit: number;
   skip: number;
 }

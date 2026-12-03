@@ -15,6 +15,8 @@ export interface IMcpLog {
   status: "success" | "error" | "denied";
   detail: string;
   ip: string;
+  isDeleted: boolean;
+  deletedAt: Date | null;
   createdAt: Date;
 }
 
@@ -51,6 +53,17 @@ const McpLogSchema = new Schema<IMcpLog>(
       type: String,
       default: "unknown",
       maxlength: 64,
+    },
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      index: true,
+      select: false,
+    },
+    deletedAt: {
+      type: Date,
+      default: null,
+      select: false,
     },
   },
   {

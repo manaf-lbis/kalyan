@@ -149,8 +149,23 @@ export function bigramSimilarity(a: string, b: string): number {
 }
 
 /**
+ * Ordered subsequence similarity in [0, 1] (e.g., "shs" -> "sihas", "ambla" -> "ambalappuzha").
+ */
+export function subsequenceSimilarity(query: string, target: string): number {
+  if (query.length < 2 || target.length < query.length) return 0;
+  let qi = 0;
+  for (let ti = 0; ti < target.length && qi < query.length; ti++) {
+    if (target[ti] === query[qi]) qi++;
+  }
+  if (qi < query.length) return 0;
+  const density = query.length / target.length;
+  const startBonus = target[0] === query[0] ? 0.15 : 0;
+  return Math.min(0.65, 0.35 + density * 0.35 + startBonus);
+}
+
+/**
  * Computes fuzzy token similarity in [0, 1], tolerating up to 2–3 spelling mistakes
- * as well as Malayalam-English phonetic & consonant-skeleton variations.
+ * as well as Malayalam-English phonetic, consonant-skeleton, and subsequence variations.
  */
 export function fuzzyTokenSimilarity(
   queryToken: string,
@@ -191,10 +206,14 @@ export function fuzzyTokenSimilarity(
     }
 
     // Bigram similarity fallback for longer words with extra/missing letters
-    if (normQ.length >= 4 && normT.length >= 4) {
+    if (normQ.length >= 3 && normT.length >= 3) {
       const bg = bigramSimilarity(normQ, normT);
-      if (bg >= 0.45) return bg * 0.65;
+      if (bg >= 0.35) return bg * 0.65;
     }
+
+    // Ordered subsequence fallback for abbreviated / skipped-letter queries
+    const sub = subsequenceSimilarity(normQ, normT);
+    if (sub > 0) return sub;
   }
 
   return 0;

@@ -31,6 +31,7 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
   const [authenticated, setAuthenticated] = React.useState(initialAuthenticated);
   const [settings, setSettings] = React.useState<LedgerSettings>(DEFAULT_SETTINGS);
   const [kpi, setKpi] = React.useState<LedgerKpiSummary>(EMPTY_KPI);
+  const [loadingKpi, setLoadingKpi] = React.useState(true);
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
@@ -50,6 +51,7 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
 
   const fetchKpi = React.useCallback(async () => {
     if (!authenticated) return;
+    setLoadingKpi(true);
     try {
       const res = await fetch("/api/transactions?returned=all&limit=1", {
         cache: "no-store",
@@ -65,6 +67,8 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
       }
     } catch {
       // Ignore transient network errors
+    } finally {
+      setLoadingKpi(false);
     }
   }, [authenticated]);
 
@@ -84,14 +88,6 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
   const handleLockWorkspace = async () => {
     await fetch("/api/auth/pin", { method: "DELETE" });
     setAuthenticated(false);
-  };
-
-  const handleDeduplicate = async (): Promise<number> => {
-    const res = await fetch("/api/transactions/dedupe", { method: "POST" });
-    if (!res.ok) throw new Error("Dedupe failed");
-    const data = (await res.json()) as { removedCount: number };
-    await fetchKpi();
-    return data.removedCount;
   };
 
   if (!authenticated) {
@@ -140,7 +136,15 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
       </header>
 
       <main className="mx-auto max-w-4xl space-y-5 px-4 pt-4">
-        <KpiSummaryStrip kpi={kpi} settings={settings} />
+        {loadingKpi ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="col-span-2 h-32 animate-pulse rounded-2xl border border-[var(--border-subtle)]/70 bg-[var(--bg-card)]/60 sm:col-span-1" />
+            <div className="h-32 animate-pulse rounded-2xl border border-[var(--border-subtle)]/70 bg-[var(--bg-card)]/60" />
+            <div className="h-32 animate-pulse rounded-2xl border border-[var(--border-subtle)]/70 bg-[var(--bg-card)]/60" />
+          </div>
+        ) : (
+          <KpiSummaryStrip kpi={kpi} settings={settings} />
+        )}
 
         {/* MCP Server & LLM Access Link Card */}
         <Link
@@ -167,7 +171,6 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
           settings={settings}
           onChange={handleSettingsChange}
           onLockWorkspace={handleLockWorkspace}
-          onDeduplicate={handleDeduplicate}
         />
       </main>
 
