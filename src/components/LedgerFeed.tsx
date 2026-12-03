@@ -45,6 +45,50 @@ export function LedgerFeed({
 }: LedgerFeedProps) {
   const isCompact = settings.density === "compact";
   const sentinelRef = React.useRef<HTMLDivElement | null>(null);
+  const longPressTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+  const touchStartPosRef = React.useRef<{ x: number; y: number } | null>(null);
+
+  const cancelLongPress = React.useCallback(() => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    touchStartPosRef.current = null;
+  }, []);
+
+  const handleMobileTouchStart = React.useCallback(
+    (tx: TransactionDTO, e: React.TouchEvent) => {
+      cancelLongPress();
+      const touch = e.touches[0];
+      if (!touch) return;
+      touchStartPosRef.current = { x: touch.clientX, y: touch.clientY };
+      longPressTimerRef.current = setTimeout(() => {
+        longPressTimerRef.current = null;
+        if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+          navigator.vibrate(15);
+        }
+        onTapEdit(tx);
+      }, 450);
+    },
+    [cancelLongPress, onTapEdit]
+  );
+
+  const handleMobileTouchMove = React.useCallback(
+    (e: React.TouchEvent) => {
+      const start = touchStartPosRef.current;
+      const touch = e.touches[0];
+      if (!start || !touch) return;
+      if (
+        Math.abs(touch.clientX - start.x) > 10 ||
+        Math.abs(touch.clientY - start.y) > 10
+      ) {
+        cancelLongPress();
+      }
+    },
+    [cancelLongPress]
+  );
 
   React.useEffect(() => {
     const el = sentinelRef.current;
@@ -95,7 +139,7 @@ export function LedgerFeed({
 
   return (
     <>
-      {/* Mobile Clickable Card List */}
+      {/* Mobile Long-Press Card List */}
       <div className="space-y-2.5 md:hidden">
         {items.map((tx) => {
           const badgeColor = tx.returned
@@ -105,17 +149,13 @@ export function LedgerFeed({
           return (
             <div
               key={tx.id}
-              role="button"
-              tabIndex={0}
-              onClick={() => onTapEdit(tx)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onTapEdit(tx);
-                }
-              }}
-              className={`group relative cursor-pointer overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] transition-all hover:border-[var(--text-secondary)]/35 hover:shadow-sm active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/40 ${
-                isCompact ? "p-3" : "p-4"
+              onTouchStart={(e) => handleMobileTouchStart(tx, e)}
+              onTouchMove={handleMobileTouchMove}
+              onTouchEnd={cancelLongPress}
+              onTouchCancel={cancelLongPress}
+              onContextMenu={(e) => e.preventDefault()}
+              className={`group relative select-none overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] transition-all active:scale-[0.99] ${
+                isCompact ? "p-3" : "p-3.5"
               }`}
             >
               {/* Top Row: Avatar + Name + Book/Page + Amount */}
@@ -172,7 +212,7 @@ export function LedgerFeed({
                     </p>
                   ) : (
                     <span className="inline-flex items-center gap-0.5 text-[11px] text-[var(--text-secondary)]/70">
-                      Tap card to edit
+                      Hold card to edit
                       <ChevronRight className="h-3 w-3" />
                     </span>
                   )}
@@ -180,6 +220,7 @@ export function LedgerFeed({
 
                 <button
                   type="button"
+                  onTouchStart={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
                     onTapStatus(tx);

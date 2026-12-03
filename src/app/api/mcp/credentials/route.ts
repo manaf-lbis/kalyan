@@ -55,7 +55,6 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
     return NextResponse.json({
       serverUrl: `${origin}/api/mcp`,
-      oauthTokenUrl: `${origin}/api/oauth/token`,
       clientId: client.clientId,
       secretPrefix: client.secretPrefix,
       clientSecretOnce: initialPlainSecret,

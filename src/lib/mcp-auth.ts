@@ -1,11 +1,9 @@
 import crypto from "node:crypto";
+import type { NextRequest } from "next/server";
 import { constantTimeEqual } from "./auth";
 import { connectToDatabase } from "./db";
-import { getServerEnv } from "./env";
 import { McpClientModel } from "@/models/McpClient";
 import { McpLogModel, type McpLogEvent } from "@/models/McpLog";
-
-const OAUTH_TOKEN_TTL_SECONDS = 3600; // 1 hour
 
 export function hashClientSecret(plainSecret: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -39,86 +37,90 @@ export function generateMcpCredentials(): {
   return { clientId, clientSecret, secretPrefix, secretHash };
 }
 
-export function signOAuthAccessToken(clientId: string): {
-  accessToken: string;
-  expiresIn: number;
-} {
-  const { workspaceKey } = getServerEnv();
-  const exp = Math.floor(Date.now() / 1000) + OAUTH_TOKEN_TTL_SECONDS;
-  const jti = crypto.randomBytes(8).toString("hex");
-  const payload = Buffer.from(
-    JSON.stringify({ sub: clientId, exp, jti, scope: "mcp:read" }),
-    "utf8"
-  ).toString("base64url");
+function extractClientCredentials(
+  req: NextRequest
+): { clientId: string; clientSecret: string } | null {
+  // 1. Custom headers: X-Client-Id / X-Client-Secret (or X-MCP-Client-Id / X-MCP-Client-Secret)
+  const headerId =
+    req.headers.get("x-client-id") ?? req.headers.get("x-mcp-client-id");
+  const headerSecret =
+    req.headers.get("x-client-secret") ??
+    req.headers.get("x-mcp-client-secret");
+  if (headerId && headerSecret) {
+    return { clientId: headerId.trim(), clientSecret: headerSecret.trim() };
+  }
 
-  const sig = crypto
-    .createHmac("sha256", `${workspaceKey}:mcp-oauth`)
-    .update(payload)
-    .digest("base64url");
+  const auth = req.headers.get("authorization") ?? "";
 
-  return {
-    accessToken: `${payload}.${sig}`,
-    expiresIn: OAUTH_TOKEN_TTL_SECONDS,
-  };
+  // 2. Authorization: Basic base64(clientId:clientSecret)
+  if (auth.startsWith("Basic ")) {
+    try {
+      const decoded = Buffer.from(auth.slice(6).trim(), "base64").toString(
+        "utf8"
+      );
+      const colonIdx = decoded.indexOf(":");
+      if (colonIdx > 0) {
+        return {
+          clientId: decoded.slice(0, colonIdx).trim(),
+          clientSecret: decoded.slice(colonIdx + 1).trim(),
+        };
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  // 3. Authorization: Bearer <clientId>:<clientSecret>
+  if (auth.startsWith("Bearer ")) {
+    const token = auth.slice(7).trim();
+    const colonIdx = token.indexOf(":");
+    if (colonIdx > 0) {
+      return {
+        clientId: token.slice(0, colonIdx).trim(),
+        clientSecret: token.slice(colonIdx + 1).trim(),
+      };
+    }
+  }
+
+  return null;
 }
 
-export async function verifyMcpBearerToken(
-  authHeader: string | null
+/**
+ * Direct MCP authentication middleware using Client ID & Client Secret.
+ * No separate OAuth token endpoint required.
+ */
+export async function verifyMcpDirectAuth(
+  req: NextRequest
 ): Promise<{ valid: boolean; clientId?: string; reason?: string }> {
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    return { valid: false, reason: "Missing Bearer token" };
-  }
-
-  const token = authHeader.slice(7).trim();
-  const parts = token.split(".");
-  if (parts.length !== 2) {
-    return { valid: false, reason: "Malformed token" };
-  }
-
-  const [payloadB64, sig] = parts;
-  if (!payloadB64 || !sig) {
-    return { valid: false, reason: "Malformed token" };
-  }
-
-  const { workspaceKey } = getServerEnv();
-  const expectedSig = crypto
-    .createHmac("sha256", `${workspaceKey}:mcp-oauth`)
-    .update(payloadB64)
-    .digest("base64url");
-
-  if (!constantTimeEqual(sig, expectedSig)) {
-    return { valid: false, reason: "Invalid token signature" };
-  }
-
-  let claims: { sub?: string; exp?: number };
-  try {
-    claims = JSON.parse(
-      Buffer.from(payloadB64, "base64url").toString("utf8")
-    ) as { sub?: string; exp?: number };
-  } catch {
-    return { valid: false, reason: "Invalid token claims" };
-  }
-
-  if (!claims.sub || !claims.exp) {
-    return { valid: false, reason: "Incomplete token claims" };
-  }
-
-  if (Math.floor(Date.now() / 1000) > claims.exp) {
-    return { valid: false, reason: "Token expired" };
+  const creds = extractClientCredentials(req);
+  if (!creds || !creds.clientId || !creds.clientSecret) {
+    return {
+      valid: false,
+      reason:
+        "Missing MCP credentials. Pass Basic auth, Bearer id:secret, or X-Client-Id & X-Client-Secret headers.",
+    };
   }
 
   await connectToDatabase();
   const client = await McpClientModel.findOne({
-    clientId: String(claims.sub),
+    clientId: String(creds.clientId),
   })
-    .lean()
+    .select("+secretHash")
     .exec();
 
   if (!client || client.isRevoked) {
-    return { valid: false, reason: "Client revoked or not found" };
+    return {
+      valid: false,
+      reason: client?.isRevoked
+        ? "Client credentials have been revoked"
+        : "Invalid Client ID",
+    };
   }
 
-  // Update lastUsedAt in background
+  if (!verifyClientSecret(creds.clientSecret, client.secretHash)) {
+    return { valid: false, reason: "Invalid Client Secret" };
+  }
+
   void McpClientModel.updateOne(
     { clientId: client.clientId },
     { $set: { lastUsedAt: new Date() } }

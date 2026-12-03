@@ -226,42 +226,44 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
 
   return (
     <div className="min-h-dvh bg-[var(--bg-page)] pb-24 md:pb-10">
-      {/* Top Header */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-page)]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
-          <div className="min-w-0">
+      {/* Unified Sticky Navbar + Search Bar */}
+      <div className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-page)]/92 backdrop-blur-md">
+        <header className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4">
+          <div className="flex min-w-0 items-center gap-2">
             <h1 className="truncate text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg">
               Gift Box
             </h1>
-            <p className="text-[11px] text-[var(--text-secondary)]">
-              {totalMatching} {totalMatching === 1 ? "record" : "records"} total
-            </p>
+            <span className="rounded-full bg-[var(--bg-muted)] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--text-secondary)]">
+              {totalMatching}
+            </span>
           </div>
 
           {/* Desktop Action Buttons */}
-          <div className="hidden items-center gap-2 md:flex">
+          <div className="hidden items-center gap-1.5 md:flex">
             <Link
               href="/bulk"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
             >
-              <FileJson className="h-4 w-4" />
+              <FileJson className="h-3.5 w-3.5" />
               Bulk Import
             </Link>
             <Button
               type="button"
+              size="sm"
               onClick={() => {
                 setEditingTx(null);
                 setFormOpen(true);
               }}
+              className="h-9 rounded-full px-3.5 text-xs"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-3.5 w-3.5" />
               Add Entry
             </Button>
             <Link
               href="/profile"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
             >
-              <User className="h-4 w-4" />
+              <User className="h-3.5 w-3.5" />
               Profile
             </Link>
           </div>
@@ -271,88 +273,89 @@ export function LedgerApp({ initialAuthenticated }: LedgerAppProps) {
             <Link
               href="/bulk"
               aria-label="Bulk Import"
-              className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--bg-muted)]/70 text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
             >
-              <FileJson className="h-5 w-5" />
+              <FileJson className="h-4 w-4" />
             </Link>
             <Link
               href="/profile"
               aria-label="Profile & Stats"
-              className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--bg-muted)]/70 text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
             >
-              <User className="h-5 w-5" />
+              <User className="h-4 w-4" />
             </Link>
           </div>
+        </header>
+
+        {/* Sticky Search Bar */}
+        <div className="mx-auto max-w-5xl px-4 pb-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search name, veettuperu, remarks (fuzzy)..."
+              className="h-10 min-h-10 rounded-xl pl-10 pr-10 text-xs sm:text-sm"
+            />
+            {isSearching ? (
+              <span
+                aria-label="Searching"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--accent-primary)]"
+              >
+                <Loader2 className="h-4 w-4 animate-spin" />
+              </span>
+            ) : searchQuery ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  setDebouncedSearch("");
+                }}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            ) : null}
+          </div>
         </div>
-      </header>
+      </div>
 
-      <main className="mx-auto max-w-5xl space-y-4 px-4 pt-4">
-        {/* Search & Filter Controls */}
+      <main className="mx-auto max-w-5xl space-y-3 px-4 pt-3">
+        {/* Filter Controls */}
         <section className="space-y-2">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search name, veettuperu, remarks (fuzzy)..."
-                className="pl-10 pr-10 text-xs sm:text-sm"
-              />
-              {isSearching ? (
-                <span
-                  aria-label="Searching"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--accent-primary)]"
-                >
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                </span>
-              ) : searchQuery ? (
+          <div className="flex items-center gap-2">
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              value={pageFilter}
+              onChange={(e) => setPageFilter(e.target.value)}
+              placeholder="Pg #"
+              className="h-10 min-h-10 w-20 text-xs"
+            />
+
+            <div className="flex flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1 sm:flex-initial">
+              {(
+                [
+                  { id: "all", label: "All" },
+                  { id: "false", label: "Pending" },
+                  { id: "true", label: "Returned" },
+                ] as const
+              ).map((tab) => (
                 <button
+                  key={tab.id}
                   type="button"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setDebouncedSearch("");
-                  }}
-                  aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  onClick={() => setReturnedFilter(tab.id)}
+                  className={`min-h-8 flex-1 rounded-lg px-3 text-xs font-medium transition cursor-pointer sm:flex-initial ${
+                    returnedFilter === tab.id
+                      ? "bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
                 >
-                  <X className="h-4 w-4" />
+                  {tab.label}
                 </button>
-              ) : null}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                value={pageFilter}
-                onChange={(e) => setPageFilter(e.target.value)}
-                placeholder="Pg #"
-                className="w-20"
-              />
-
-              <div className="flex flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1 sm:flex-initial">
-                {(
-                  [
-                    { id: "all", label: "All" },
-                    { id: "false", label: "Pending" },
-                    { id: "true", label: "Returned" },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setReturnedFilter(tab.id)}
-                    className={`min-h-9 flex-1 rounded-lg px-3 text-xs font-medium transition cursor-pointer sm:flex-initial ${
-                      returnedFilter === tab.id
-                        ? "bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
-                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+              ))}
             </div>
           </div>
 

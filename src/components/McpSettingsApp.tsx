@@ -4,10 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import {
   Activity,
-  ArrowLeft,
   Ban,
   BookOpen,
   Check,
+  ChevronLeft,
   Copy,
   KeyRound,
   RefreshCw,
@@ -35,7 +35,6 @@ interface McpLogRow {
 
 interface McpCredentialsState {
   serverUrl: string;
-  oauthTokenUrl: string;
   clientId: string;
   secretPrefix: string;
   clientSecretOnce: string | null;
@@ -186,39 +185,39 @@ export function McpSettingsApp({ initialAuthenticated }: McpSettingsAppProps) {
   return (
     <div className="min-h-dvh bg-[var(--bg-page)] pb-24 md:pb-10">
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-page)]/92 backdrop-blur-md">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-2.5">
+        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-3 px-4">
+          <div className="flex min-w-0 items-center gap-2.5">
             <Link
               href="/profile"
               aria-label="Back to Profile"
-              className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-muted)]/80 text-[var(--text-primary)] transition hover:bg-[var(--bg-muted)] active:scale-95"
             >
-              <ArrowLeft className="h-5 w-5" />
+              <ChevronLeft className="h-5 w-5" />
             </Link>
-            <div>
-              <h1 className="text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg">
-                MCP Server & OAuth
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-bold tracking-tight text-[var(--text-primary)] sm:text-base">
+                MCP Server
               </h1>
-              <p className="text-[11px] text-[var(--text-secondary)]">
-                Connect external LLMs securely via OAuth 2.0
+              <p className="truncate text-[11px] text-[var(--text-secondary)]">
+                Single-endpoint LLM access
               </p>
             </div>
           </div>
 
-          <div className="hidden items-center gap-2 md:flex">
+          <div className="flex items-center gap-1.5">
             <Link
               href="/"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
             >
-              <BookOpen className="h-4 w-4" />
-              Ledger
+              <BookOpen className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Ledger</span>
             </Link>
             <Link
               href="/profile"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
             >
-              <User className="h-4 w-4" />
-              Profile
+              <User className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Profile</span>
             </Link>
           </div>
         </div>
@@ -240,10 +239,10 @@ export function McpSettingsApp({ initialAuthenticated }: McpSettingsAppProps) {
               </span>
               <div>
                 <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                  Connection & OAuth 2.0 Credentials
+                  MCP Connection Credentials
                 </h2>
                 <p className="text-[11px] text-[var(--text-secondary)]">
-                  Client credentials grant (`client_credentials`)
+                  Direct auth via Basic, Bearer id:secret, or X-Client-Id / X-Client-Secret
                 </p>
               </div>
             </div>
@@ -275,10 +274,10 @@ export function McpSettingsApp({ initialAuthenticated }: McpSettingsAppProps) {
             <div className="h-40 animate-pulse rounded-xl bg-[var(--bg-muted)]" />
           ) : data ? (
             <div className="space-y-3">
-              {/* Server URL */}
+              {/* 1. MCP Endpoint */}
               <div className="space-y-1">
                 <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
-                  MCP Server URL
+                  MCP Endpoint
                 </span>
                 <div className="flex items-center gap-2">
                   <code className="flex-1 truncate rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-3 py-2.5 font-mono text-xs text-[var(--text-primary)]">
@@ -288,7 +287,7 @@ export function McpSettingsApp({ initialAuthenticated }: McpSettingsAppProps) {
                     type="button"
                     variant="outline"
                     size="icon"
-                    aria-label="Copy Server URL"
+                    aria-label="Copy MCP Endpoint"
                     onClick={() => void handleCopy("serverUrl", data.serverUrl)}
                   >
                     {copiedKey === "serverUrl" ? (
@@ -300,37 +299,10 @@ export function McpSettingsApp({ initialAuthenticated }: McpSettingsAppProps) {
                 </div>
               </div>
 
-              {/* OAuth Token URL */}
+              {/* 2. Client ID */}
               <div className="space-y-1">
                 <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
-                  OAuth Token Endpoint
-                </span>
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 truncate rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-3 py-2.5 font-mono text-xs text-[var(--text-primary)]">
-                    {data.oauthTokenUrl}
-                  </code>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    aria-label="Copy OAuth URL"
-                    onClick={() =>
-                      void handleCopy("oauthUrl", data.oauthTokenUrl)
-                    }
-                  >
-                    {copiedKey === "oauthUrl" ? (
-                      <Check className="h-4 w-4 text-emerald-600" />
-                    ) : (
-                      <Copy className="h-4 w-4" />
-                    )}
-                  </Button>
-                </div>
-              </div>
-
-              {/* Client ID */}
-              <div className="space-y-1">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
-                  OAuth Client ID
+                  Client ID
                 </span>
                 <div className="flex items-center gap-2">
                   <code className="flex-1 truncate rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-3 py-2.5 font-mono text-xs text-[var(--text-primary)]">
@@ -352,10 +324,10 @@ export function McpSettingsApp({ initialAuthenticated }: McpSettingsAppProps) {
                 </div>
               </div>
 
-              {/* Client Secret */}
+              {/* 3. Client Secret */}
               <div className="space-y-1">
                 <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
-                  OAuth Client Secret
+                  Client Secret
                 </span>
                 {data.clientSecretOnce ? (
                   <div className="space-y-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">

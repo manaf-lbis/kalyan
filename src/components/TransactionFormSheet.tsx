@@ -231,7 +231,7 @@ export function TransactionFormSheet({
 
         <label className="flex min-h-11 cursor-pointer items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2">
           <span className="text-sm font-medium text-[var(--text-primary)]">
-            Already Returned?
+            Returned
           </span>
           <input
             type="checkbox"

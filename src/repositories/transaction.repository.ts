@@ -153,10 +153,22 @@ export class MongooseTransactionRepository implements ITransactionRepository {
         );
 
       const seenIds = new Set<string>();
+      const seenEntries = new Set<string>();
       const uniqueScored = scored.filter((entry) => {
         const id = String(entry.doc._id);
         if (seenIds.has(id)) return false;
         seenIds.add(id);
+
+        const entryKey = [
+          (entry.doc.name ?? "").trim().toLowerCase(),
+          (entry.doc.address ?? "").trim().toLowerCase(),
+          entry.doc.amount,
+          entry.doc.bookNumber ?? 1,
+          entry.doc.pageNumber,
+        ].join("|");
+        if (seenEntries.has(entryKey)) return false;
+        seenEntries.add(entryKey);
+
         return true;
       });
 

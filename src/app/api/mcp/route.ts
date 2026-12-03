@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { recordMcpLog, verifyMcpBearerToken } from "@/lib/mcp-auth";
+import { recordMcpLog, verifyMcpDirectAuth } from "@/lib/mcp-auth";
+import { pinAttemptLimiter } from "@/lib/rate-limiter";
+import { getClientRateLimitKey } from "@/lib/request-meta";
 import { SearchQuerySchema } from "@/lib/validation";
 import { exportService, transactionService } from "@/services/container";
 
@@ -69,7 +71,6 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     mode: "read-only",
     protocol: "MCP JSON-RPC 2.0 over HTTP",
     endpoint: `${origin}/api/mcp`,
-    oauthTokenEndpoint: `${origin}/api/oauth/token`,
     tools: MCP_TOOLS.map((t) => t.name),
   });
 }
@@ -78,7 +79,27 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const ip =
     req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
 
-  const auth = await verifyMcpBearerToken(req.headers.get("authorization"));
+  const rate = pinAttemptLimiter.consume(
+    getClientRateLimitKey(req, "mcp-auth")
+  );
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        jsonrpc: "2.0",
+        id: null,
+        error: {
+          code: -32001,
+          message: `Rate limit exceeded. Retry in ${rate.retryAfterSeconds}s.`,
+        },
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rate.retryAfterSeconds) },
+      }
+    );
+  }
+
+  const auth = await verifyMcpDirectAuth(req);
   if (!auth.valid) {
     await recordMcpLog({
       event: "token_denied",
@@ -94,7 +115,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       },
       {
         status: 401,
-        headers: { "WWW-Authenticate": 'Bearer realm="gift-box-mcp"' },
+        headers: { "WWW-Authenticate": 'Basic realm="gift-box-mcp"' },
       }
     );
   }

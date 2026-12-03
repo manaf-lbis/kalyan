@@ -4,10 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import {
   AlertCircle,
-  ArrowLeft,
   BookOpen,
   Check,
   CheckCircle2,
+  ChevronLeft,
   Cloud,
   Copy,
   FileJson,
@@ -823,18 +823,18 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
     <div className="min-h-dvh bg-[var(--bg-page)] pb-28 md:pb-12">
       {/* Top Sticky Header with Google Docs-Style Cloud Status */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-page)]/92 backdrop-blur-md">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-3 px-4">
           <div className="flex min-w-0 items-center gap-2.5">
             <Link
               href="/"
               aria-label="Back to Ledger"
-              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-muted)]/80 text-[var(--text-primary)] transition hover:bg-[var(--bg-muted)] active:scale-95"
             >
-              <ArrowLeft className="h-5 w-5" />
+              <ChevronLeft className="h-5 w-5" />
             </Link>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="truncate text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg">
+                <h1 className="truncate text-sm font-bold tracking-tight text-[var(--text-primary)] sm:text-base">
                   Bulk Import
                 </h1>
                 {draftStatus !== "idle" && (
@@ -850,39 +850,34 @@ export function BulkImportApp({ initialAuthenticated }: BulkImportAppProps) {
                   </span>
                 )}
               </div>
-              <p className="truncate text-[11px] text-[var(--text-secondary)]">
-                Instant inline edit · background DB sync
-              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {rows.length > 0 && (
               <Button
                 type="button"
                 size="sm"
                 disabled={invalidRows.length > 0 || submitting}
                 onClick={() => void handleCommit()}
-                className="hidden sm:inline-flex"
+                className="h-9 rounded-full px-3.5 text-xs"
               >
-                <Upload className="h-4 w-4" />
-                {submitting
-                  ? "Saving..."
-                  : `Save ${validItems.length} ${validItems.length === 1 ? "Entry" : "Entries"}`}
+                <Upload className="h-3.5 w-3.5" />
+                {submitting ? "Saving..." : `Save (${validItems.length})`}
               </Button>
             )}
             <Link
               href="/"
-              className="hidden min-h-11 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-muted)] md:inline-flex"
+              className="hidden h-9 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted)] md:inline-flex"
             >
-              <BookOpen className="h-4 w-4" />
+              <BookOpen className="h-3.5 w-3.5" />
               Ledger
             </Link>
             <Link
               href="/profile"
-              className="hidden min-h-11 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-muted)] md:inline-flex"
+              className="hidden h-9 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted)] md:inline-flex"
             >
-              <User className="h-4 w-4" />
+              <User className="h-3.5 w-3.5" />
               Profile
             </Link>
           </div>
