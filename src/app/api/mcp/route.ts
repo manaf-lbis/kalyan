@@ -60,7 +60,7 @@ const MCP_TOOLS = [
           default: "relevance",
           description: "Sort order (defaults to relevance when searching)",
         },
-        limit: { type: "integer", minimum: 1, maximum: 200, default: 25 },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 50 },
         skip: { type: "integer", minimum: 0, default: 0 },
       },
     },
@@ -170,6 +170,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         protocolVersion: "2025-03-26",
         capabilities: { tools: {} },
         serverInfo: { name: "gift-box-choonad-mcp", version: "1.0.0" },
+        instructions:
+          "Read-only Gift Box (Choonad) ledger MCP server. Prefer a single search_ledger call with `queries` array for multiple name/address variants, or export_ledger_json to fetch all entries in one call.",
       },
     });
   }
