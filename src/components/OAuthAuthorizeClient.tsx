@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/input";
 import { applyThemeToDocument, loadLocalSettings } from "@/lib/theme";
 
 interface OAuthAuthorizeClientProps {
-  initialAuthenticated: boolean;
   clientId: string;
   redirectUri: string;
   state: string;
@@ -16,7 +15,6 @@ interface OAuthAuthorizeClientProps {
 }
 
 export function OAuthAuthorizeClient({
-  initialAuthenticated,
   clientId,
   redirectUri,
   state,
@@ -46,7 +44,7 @@ export function OAuthAuthorizeClient({
           state,
           codeChallenge,
           codeChallengeMethod,
-          ...(initialAuthenticated ? {} : { pin }),
+          pin,
         }),
       });
       const data = (await res.json()) as {
@@ -111,22 +109,20 @@ export function OAuthAuthorizeClient({
           </ul>
         </div>
 
-        {!initialAuthenticated && (
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">
-              Enter 6-digit Workspace PIN to Approve
-            </label>
-            <Input
-              type="password"
-              inputMode="numeric"
-              maxLength={6}
-              value={pin}
-              onChange={(e) => setPin(e.target.value)}
-              placeholder="••••••"
-              required
-            />
-          </div>
-        )}
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-[var(--text-secondary)]">
+            Enter 6-digit Workspace PIN to Approve
+          </label>
+          <Input
+            type="password"
+            inputMode="numeric"
+            maxLength={6}
+            value={pin}
+            onChange={(e) => setPin(e.target.value)}
+            placeholder="••••••"
+            required
+          />
+        </div>
 
         {error && (
           <p className="rounded-xl bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600 dark:text-red-400">

@@ -19,7 +19,7 @@ const AuthorizeSchema = z.strictObject({
   state: z.string().max(500).optional().default(""),
   codeChallenge: z.string().max(200).optional().default(""),
   codeChallengeMethod: z.string().max(16).optional().default("S256"),
-  pin: z.string().optional(),
+  pin: z.string().regex(/^\d{6}$/, "PIN must be exactly 6 digits"),
 });
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
@@ -27,28 +27,28 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const ip =
       req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
 
+    const rate = pinAttemptLimiter.consume(
+      getClientRateLimitKey(req, "oauth-pin")
+    );
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: `Too many PIN attempts. Retry in ${rate.retryAfterSeconds}s.` },
+        { status: 429 }
+      );
+    }
+
     const body: unknown = await req.json();
     const parsed = AuthorizeSchema.parse(body);
 
+    if (!verifyQuickUnlockPin(parsed.pin)) {
+      return NextResponse.json(
+        { error: "Invalid 6-digit PIN" },
+        { status: 401 }
+      );
+    }
+
     const alreadyAuthed = await isWorkspaceAuthenticated();
     if (!alreadyAuthed) {
-      const rate = pinAttemptLimiter.consume(
-        getClientRateLimitKey(req, "oauth-pin")
-      );
-      if (!rate.allowed) {
-        return NextResponse.json(
-          { error: `Too many PIN attempts. Retry in ${rate.retryAfterSeconds}s.` },
-          { status: 429 }
-        );
-      }
-
-      if (!parsed.pin || !/^\d{6}$/.test(parsed.pin) || !verifyQuickUnlockPin(parsed.pin)) {
-        return NextResponse.json(
-          { error: "Invalid 6-digit workspace PIN" },
-          { status: 401 }
-        );
-      }
-
       const sessionToken = createSignedAccessToken();
       await setAccessTokenCookie(sessionToken);
     }

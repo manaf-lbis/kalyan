@@ -1,5 +1,4 @@
 import { OAuthAuthorizeClient } from "@/components/OAuthAuthorizeClient";
-import { isWorkspaceAuthenticated } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -8,10 +7,7 @@ export default async function OAuthAuthorizePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [authenticated, sp] = await Promise.all([
-    isWorkspaceAuthenticated(),
-    searchParams,
-  ]);
+  const sp = await searchParams;
 
   const str = (key: string) => {
     const v = sp[key];
@@ -20,7 +16,6 @@ export default async function OAuthAuthorizePage({
 
   return (
     <OAuthAuthorizeClient
-      initialAuthenticated={authenticated}
       clientId={str("client_id")}
       redirectUri={str("redirect_uri")}
       state={str("state")}
