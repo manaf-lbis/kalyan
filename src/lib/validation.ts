@@ -176,6 +176,10 @@ export const SearchQuerySchema = z.strictObject({
   skip: z.coerce.number().int().min(0).max(100_000).optional().default(0),
 });
 
+export const McpSearchSchema = SearchQuerySchema.extend({
+  queries: z.array(z.string().trim().min(1).max(120)).max(10).optional(),
+});
+
 export const PinVerifySchema = z.strictObject({
   pin: z.string().regex(/^\d{6}$/, "PIN must be exactly 6 digits"),
 });

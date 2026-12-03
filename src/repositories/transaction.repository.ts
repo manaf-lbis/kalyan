@@ -167,9 +167,11 @@ export class MongooseTransactionRepository implements ITransactionRepository {
       query.returned = false;
     }
 
-    const searchRaw = String(filters.q ?? "").trim().toLowerCase();
+    const searchRaw = String(filters.q ?? "")
+      .trim()
+      .toLowerCase();
     const tokens = searchRaw
-      .split(/\s+/)
+      .split(/[\s,;|/]+/)
       .map((t) => t.trim())
       .filter(Boolean);
 

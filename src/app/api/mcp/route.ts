@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { recordMcpLog, verifyMcpBearerToken } from "@/lib/mcp-auth";
-import { SearchQuerySchema } from "@/lib/validation";
+import { McpSearchSchema } from "@/lib/validation";
 import { exportService, transactionService } from "@/services/container";
+import type { TransactionDTO } from "@/types/ledger";
 
 const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true,
@@ -14,14 +15,21 @@ const MCP_TOOLS = [
   {
     name: "search_ledger",
     description:
-      "Search Gift Box (Choonad) kalyana kuri entries (read-only) using the advanced Google-style ranking algorithm (Damerau-Levenshtein 2-3 typos, Malayalam-English phonetic & consonant skeleton, bigram & subsequence related matches) across name, address (veettuperu), remarks, bookNumber, pageNumber, and amount.",
+      "Search Gift Box (Choonad) kalyana kuri entries (read-only) using the advanced Google-style ranking algorithm. Supports passing multiple name/address format variants in `queries` at the same time (e.g. ['shihab perumpazhath', 'shihab, perumpazhath', 'sihab perumpazhat']) or a single `q` string, merging & deduplicating results by highest matchScore.",
     annotations: READ_ONLY_ANNOTATIONS,
     inputSchema: {
       type: "object",
       properties: {
         q: {
           type: "string",
-          description: "Fuzzy/phonetic search query (name, place, remarks, or amount)",
+          description: "Single fuzzy/phonetic search query (name, place, remarks, or amount)",
+        },
+        queries: {
+          type: "array",
+          items: { type: "string" },
+          maxItems: 10,
+          description:
+            "Multiple search variants to run simultaneously and merge (e.g. different spellings or formats like 'shihab perumpazhath' and 'shihab , perumpazhath')",
         },
         bookNumber: {
           type: "integer",
@@ -190,8 +198,59 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       let resultData: unknown;
 
       if (toolName === "search_ledger") {
-        const parsed = SearchQuerySchema.parse(args);
-        resultData = await transactionService.listTransactions(parsed);
+        const parsed = McpSearchSchema.parse(args);
+        const queryList = Array.from(
+          new Set(
+            [
+              ...(parsed.queries ?? []),
+              ...(parsed.q ? [parsed.q] : []),
+            ]
+              .map((s) => s.trim())
+              .filter(Boolean)
+          )
+        );
+
+        if (queryList.length <= 1) {
+          resultData = await transactionService.listTransactions({
+            ...parsed,
+            q: queryList[0] ?? "",
+          });
+        } else {
+          const batchResults = await Promise.all(
+            queryList.map((queryStr) =>
+              transactionService.listTransactions({
+                ...parsed,
+                q: queryStr,
+                skip: 0,
+                limit: 100,
+              })
+            )
+          );
+
+          const mergedMap = new Map<string, TransactionDTO>();
+          for (const res of batchResults) {
+            for (const item of res.items) {
+              const existing = mergedMap.get(item.id);
+              if (
+                !existing ||
+                (item.matchScore ?? 0) > (existing.matchScore ?? 0)
+              ) {
+                mergedMap.set(item.id, item);
+              }
+            }
+          }
+
+          const merged = Array.from(mergedMap.values()).sort(
+            (a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0)
+          );
+
+          resultData = {
+            items: merged.slice(parsed.skip, parsed.skip + parsed.limit),
+            totalMatching: merged.length,
+            queriesExecuted: queryList,
+            kpi: batchResults[0]?.kpi,
+          };
+        }
       } else if (toolName === "get_ledger_stats") {
         resultData = await transactionService.getSummary();
       } else if (toolName === "export_ledger_json") {
