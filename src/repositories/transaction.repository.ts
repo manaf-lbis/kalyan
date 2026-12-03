@@ -8,6 +8,7 @@ import type {
 } from "@/lib/validation";
 import type {
   BulkInsertResult,
+  DuplicateGroupDTO,
   LedgerKpiSummary,
   TransactionDTO,
   TransactionListResult,
@@ -512,6 +513,66 @@ export class MongooseTransactionRepository implements ITransactionRepository {
       { $set: { isDeleted: true, deletedAt: new Date() } }
     ).exec();
     return res.modifiedCount ?? 0;
+  }
+
+  async findDuplicateGroups(): Promise<DuplicateGroupDTO[]> {
+    await connectToDatabase();
+    const docs = await TransactionModel.find({
+      isDeleted: mongoose.trusted({ $ne: true }),
+    })
+      .sort({ createdAt: 1, _id: 1 })
+      .exec();
+
+    const groupsMap = new Map<string, ITransaction[]>();
+    for (const doc of docs) {
+      const key = [
+        (doc.name ?? "").trim().toLowerCase(),
+        (doc.address ?? "").trim().toLowerCase(),
+        doc.amount,
+        doc.bookNumber ?? 1,
+        doc.pageNumber,
+      ].join("|");
+      const list = groupsMap.get(key) ?? [];
+      list.push(doc);
+      groupsMap.set(key, list);
+    }
+
+    const result: DuplicateGroupDTO[] = [];
+    for (const [groupKey, groupDocs] of groupsMap.entries()) {
+      if (groupDocs.length > 1) {
+        const items = groupDocs.map((d) => toTransactionDTO(d));
+        // Keep the first (earliest), mark the rest (e.g. 2nd copy) for quick delete
+        const suggestedDeleteIds = items.slice(1).map((item) => item.id);
+        result.push({
+          groupKey,
+          items,
+          suggestedDeleteIds,
+        });
+      }
+    }
+
+    return result;
+  }
+
+  async softDeleteByIds(ids: string[]): Promise<{ removedCount: number }> {
+    const validIds = ids
+      .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+
+    if (validIds.length === 0) {
+      return { removedCount: 0 };
+    }
+
+    await connectToDatabase();
+    const res = await TransactionModel.updateMany(
+      {
+        _id: mongoose.trusted({ $in: validIds }),
+        isDeleted: mongoose.trusted({ $ne: true }),
+      },
+      { $set: { isDeleted: true, deletedAt: new Date() } }
+    ).exec();
+
+    return { removedCount: res.modifiedCount ?? 0 };
   }
 
   async deduplicateActive(): Promise<{ removedCount: number }> {

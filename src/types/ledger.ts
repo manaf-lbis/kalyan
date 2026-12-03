@@ -46,3 +46,9 @@ export interface BulkInsertResult {
   batchId: string;
   totalAmount: number;
 }
+
+export interface DuplicateGroupDTO {
+  groupKey: string;
+  items: TransactionDTO[];
+  suggestedDeleteIds: string[];
+}

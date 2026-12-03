@@ -1,5 +1,6 @@
 import type {
   BulkInsertResult,
+  DuplicateGroupDTO,
   LedgerKpiSummary,
   TransactionDTO,
   TransactionListResult,
@@ -30,6 +31,8 @@ export interface ITransactionRepository {
     batchId: string
   ): Promise<BulkInsertResult>;
   deleteByBatchId(batchId: string): Promise<number>;
+  findDuplicateGroups(): Promise<DuplicateGroupDTO[]>;
+  softDeleteByIds(ids: string[]): Promise<{ removedCount: number }>;
   deduplicateActive(): Promise<{ removedCount: number }>;
   findAllForExport(): Promise<TransactionDTO[]>;
 }

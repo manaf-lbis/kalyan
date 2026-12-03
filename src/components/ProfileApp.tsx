@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { BookOpen, ChevronLeft, ChevronRight, FileJson, Server, User } from "lucide-react";
+import { DuplicatesPanel } from "@/components/DuplicatesPanel";
 import { KpiSummaryStrip } from "@/components/KpiSummaryStrip";
 import { PinLockScreen } from "@/components/PinLockScreen";
 import { SettingsPanel } from "@/components/SettingsPanel";
@@ -166,6 +167,12 @@ export function ProfileApp({ initialAuthenticated }: ProfileAppProps) {
           </div>
           <ChevronRight className="h-5 w-5 shrink-0 text-[var(--text-secondary)]" />
         </Link>
+
+        {/* Find & Remove Duplicates (Auto-marks 1 of 2 for quick delete) */}
+        <DuplicatesPanel
+          settings={settings}
+          onCleaned={() => void fetchKpi()}
+        />
 
         <SettingsPanel
           settings={settings}

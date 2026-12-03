@@ -5,6 +5,7 @@ import type {
   TransactionUpdateInput,
 } from "@/lib/validation";
 import type {
+  DuplicateGroupDTO,
   LedgerKpiSummary,
   TransactionDTO,
   TransactionListResult,
@@ -46,7 +47,14 @@ export class TransactionService {
     }
   }
 
-  async deduplicateEntries(): Promise<{ removedCount: number }> {
+  async findDuplicates(): Promise<DuplicateGroupDTO[]> {
+    return this.repo.findDuplicateGroups();
+  }
+
+  async softDeleteDuplicates(ids?: string[]): Promise<{ removedCount: number }> {
+    if (ids && ids.length > 0) {
+      return this.repo.softDeleteByIds(ids);
+    }
     return this.repo.deduplicateActive();
   }
 }
