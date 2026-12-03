@@ -1,7 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { recordMcpLog, verifyMcpDirectAuth } from "@/lib/mcp-auth";
-import { pinAttemptLimiter } from "@/lib/rate-limiter";
-import { getClientRateLimitKey } from "@/lib/request-meta";
+import { recordMcpLog, verifyMcpBearerToken } from "@/lib/mcp-auth";
 import { SearchQuerySchema } from "@/lib/validation";
 import { exportService, transactionService } from "@/services/container";
 
@@ -63,6 +61,17 @@ function jsonRpcError(
   );
 }
 
+export async function OPTIONS(): Promise<NextResponse> {
+  return new NextResponse(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    },
+  });
+}
+
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const origin = req.nextUrl.origin;
   return NextResponse.json({
@@ -71,6 +80,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     mode: "read-only",
     protocol: "MCP JSON-RPC 2.0 over HTTP",
     endpoint: `${origin}/api/mcp`,
+    oauthProtectedResource: `${origin}/.well-known/oauth-protected-resource`,
     tools: MCP_TOOLS.map((t) => t.name),
   });
 }
@@ -78,28 +88,9 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const ip =
     req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const origin = req.nextUrl.origin;
 
-  const rate = pinAttemptLimiter.consume(
-    getClientRateLimitKey(req, "mcp-auth")
-  );
-  if (!rate.allowed) {
-    return NextResponse.json(
-      {
-        jsonrpc: "2.0",
-        id: null,
-        error: {
-          code: -32001,
-          message: `Rate limit exceeded. Retry in ${rate.retryAfterSeconds}s.`,
-        },
-      },
-      {
-        status: 429,
-        headers: { "Retry-After": String(rate.retryAfterSeconds) },
-      }
-    );
-  }
-
-  const auth = await verifyMcpDirectAuth(req);
+  const auth = await verifyMcpBearerToken(req.headers.get("authorization"));
   if (!auth.valid) {
     await recordMcpLog({
       event: "token_denied",
@@ -115,7 +106,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       },
       {
         status: 401,
-        headers: { "WWW-Authenticate": 'Basic realm="gift-box-mcp"' },
+        headers: {
+          "WWW-Authenticate": `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
+          "Access-Control-Allow-Origin": "*",
+        },
       }
     );
   }

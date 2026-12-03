@@ -268,19 +268,41 @@ export class MongooseTransactionRepository implements ITransactionRepository {
                 ? { createdAt: -1, _id: 1 }
                 : { bookNumber: 1, pageNumber: 1, createdAt: -1, _id: 1 };
 
-    const [docs, totalMatching, kpi] = await Promise.all([
+    const [docs, kpi] = await Promise.all([
       TransactionModel.find(query)
         .sort(sortSpec)
-        .skip(filters.skip)
-        .limit(filters.limit)
+        .limit(2000)
         .exec(),
-      TransactionModel.countDocuments(query).exec(),
       this.getKpiSummary(),
     ]);
 
+    const seenIds = new Set<string>();
+    const seenEntries = new Set<string>();
+    const uniqueDocs = docs.filter((doc) => {
+      const id = String(doc._id);
+      if (seenIds.has(id)) return false;
+      seenIds.add(id);
+
+      const entryKey = [
+        (doc.name ?? "").trim().toLowerCase(),
+        (doc.address ?? "").trim().toLowerCase(),
+        doc.amount,
+        doc.bookNumber ?? 1,
+        doc.pageNumber,
+      ].join("|");
+      if (seenEntries.has(entryKey)) return false;
+      seenEntries.add(entryKey);
+
+      return true;
+    });
+
+    const paginated = uniqueDocs
+      .slice(filters.skip, filters.skip + filters.limit)
+      .map((doc) => toTransactionDTO(doc));
+
     return {
-      items: docs.map((doc) => toTransactionDTO(doc)),
-      totalMatching,
+      items: paginated,
+      totalMatching: uniqueDocs.length,
       kpi,
     };
   }
@@ -413,7 +435,47 @@ export class MongooseTransactionRepository implements ITransactionRepository {
   ): Promise<BulkInsertResult> {
     await connectToDatabase();
 
-    const docsToInsert = items.map((item) => ({
+    const existingDocs = await TransactionModel.find({
+      isDeleted: mongoose.trusted({ $ne: true }),
+    })
+      .select("name address amount bookNumber pageNumber")
+      .lean()
+      .exec();
+
+    const seenKeys = new Set<string>(
+      existingDocs.map((d) =>
+        [
+          (d.name ?? "").trim().toLowerCase(),
+          (d.address ?? "").trim().toLowerCase(),
+          d.amount,
+          d.bookNumber ?? 1,
+          d.pageNumber,
+        ].join("|")
+      )
+    );
+
+    const uniqueItems = items.filter((item) => {
+      const key = [
+        item.name.trim().toLowerCase(),
+        (item.address ?? "").trim().toLowerCase(),
+        item.amount,
+        item.bookNumber,
+        item.pageNumber,
+      ].join("|");
+      if (seenKeys.has(key)) return false;
+      seenKeys.add(key);
+      return true;
+    });
+
+    if (uniqueItems.length === 0) {
+      return {
+        insertedCount: 0,
+        batchId,
+        totalAmount: 0,
+      };
+    }
+
+    const docsToInsert = uniqueItems.map((item) => ({
       name: item.name,
       address: item.address,
       amount: item.amount,
@@ -431,7 +493,7 @@ export class MongooseTransactionRepository implements ITransactionRepository {
       ordered: true,
     });
 
-    const totalAmount = items.reduce((sum, item) => sum + item.amount, 0);
+    const totalAmount = uniqueItems.reduce((sum, item) => sum + item.amount, 0);
 
     return {
       insertedCount: inserted.length,

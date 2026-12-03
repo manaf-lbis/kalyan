@@ -1,9 +1,13 @@
 import crypto from "node:crypto";
-import type { NextRequest } from "next/server";
 import { constantTimeEqual } from "./auth";
 import { connectToDatabase } from "./db";
+import { getServerEnv } from "./env";
 import { McpClientModel } from "@/models/McpClient";
 import { McpLogModel, type McpLogEvent } from "@/models/McpLog";
+
+const OAUTH_ACCESS_TTL_SECONDS = 3600; // 1 hour
+const OAUTH_REFRESH_TTL_SECONDS = 30 * 24 * 3600; // 30 days
+const OAUTH_CODE_TTL_SECONDS = 300; // 5 minutes
 
 export function hashClientSecret(plainSecret: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -37,88 +41,209 @@ export function generateMcpCredentials(): {
   return { clientId, clientSecret, secretPrefix, secretHash };
 }
 
-function extractClientCredentials(
-  req: NextRequest
-): { clientId: string; clientSecret: string } | null {
-  // 1. Custom headers: X-Client-Id / X-Client-Secret (or X-MCP-Client-Id / X-MCP-Client-Secret)
-  const headerId =
-    req.headers.get("x-client-id") ?? req.headers.get("x-mcp-client-id");
-  const headerSecret =
-    req.headers.get("x-client-secret") ??
-    req.headers.get("x-mcp-client-secret");
-  if (headerId && headerSecret) {
-    return { clientId: headerId.trim(), clientSecret: headerSecret.trim() };
-  }
-
-  const auth = req.headers.get("authorization") ?? "";
-
-  // 2. Authorization: Basic base64(clientId:clientSecret)
-  if (auth.startsWith("Basic ")) {
-    try {
-      const decoded = Buffer.from(auth.slice(6).trim(), "base64").toString(
-        "utf8"
-      );
-      const colonIdx = decoded.indexOf(":");
-      if (colonIdx > 0) {
-        return {
-          clientId: decoded.slice(0, colonIdx).trim(),
-          clientSecret: decoded.slice(colonIdx + 1).trim(),
-        };
-      }
-    } catch {
-      return null;
-    }
-  }
-
-  // 3. Authorization: Bearer <clientId>:<clientSecret>
-  if (auth.startsWith("Bearer ")) {
-    const token = auth.slice(7).trim();
-    const colonIdx = token.indexOf(":");
-    if (colonIdx > 0) {
-      return {
-        clientId: token.slice(0, colonIdx).trim(),
-        clientSecret: token.slice(colonIdx + 1).trim(),
-      };
-    }
-  }
-
-  return null;
+function hmacSign(payloadB64: string, purpose: string): string {
+  const { workspaceKey } = getServerEnv();
+  return crypto
+    .createHmac("sha256", `${workspaceKey}:${purpose}`)
+    .update(payloadB64)
+    .digest("base64url");
 }
 
-/**
- * Direct MCP authentication middleware using Client ID & Client Secret.
- * No separate OAuth token endpoint required.
- */
-export async function verifyMcpDirectAuth(
-  req: NextRequest
+export function signOAuthAuthCode(params: {
+  clientId: string;
+  redirectUri: string;
+  codeChallenge?: string;
+  codeChallengeMethod?: string;
+}): string {
+  const exp = Math.floor(Date.now() / 1000) + OAUTH_CODE_TTL_SECONDS;
+  const nonce = crypto.randomBytes(8).toString("hex");
+  const payloadB64 = Buffer.from(
+    JSON.stringify({ ...params, exp, nonce }),
+    "utf8"
+  ).toString("base64url");
+  const sig = hmacSign(payloadB64, "mcp-auth-code");
+  return `${payloadB64}.${sig}`;
+}
+
+export function verifyOAuthAuthCode(
+  code: string,
+  expected: {
+    clientId: string;
+    redirectUri?: string;
+    codeVerifier?: string;
+  }
+): { valid: boolean; reason?: string } {
+  const parts = code.split(".");
+  if (parts.length !== 2) return { valid: false, reason: "Malformed code" };
+  const [payloadB64, sig] = parts;
+  if (!payloadB64 || !sig) return { valid: false, reason: "Malformed code" };
+
+  if (!constantTimeEqual(sig, hmacSign(payloadB64, "mcp-auth-code"))) {
+    return { valid: false, reason: "Invalid authorization code signature" };
+  }
+
+  let claims: {
+    clientId?: string;
+    redirectUri?: string;
+    codeChallenge?: string;
+    codeChallengeMethod?: string;
+    exp?: number;
+  };
+  try {
+    claims = JSON.parse(
+      Buffer.from(payloadB64, "base64url").toString("utf8")
+    ) as typeof claims;
+  } catch {
+    return { valid: false, reason: "Corrupt authorization code" };
+  }
+
+  if (!claims.exp || Math.floor(Date.now() / 1000) > claims.exp) {
+    return { valid: false, reason: "Authorization code expired" };
+  }
+  if (claims.clientId !== expected.clientId) {
+    return { valid: false, reason: "Client ID mismatch" };
+  }
+  if (
+    expected.redirectUri &&
+    claims.redirectUri &&
+    claims.redirectUri !== expected.redirectUri
+  ) {
+    return { valid: false, reason: "Redirect URI mismatch" };
+  }
+
+  if (claims.codeChallenge) {
+    if (!expected.codeVerifier) {
+      return { valid: false, reason: "Missing PKCE code_verifier" };
+    }
+    const method = (claims.codeChallengeMethod ?? "S256").toUpperCase();
+    if (method === "S256") {
+      const computed = crypto
+        .createHash("sha256")
+        .update(expected.codeVerifier)
+        .digest("base64url");
+      if (!constantTimeEqual(computed, claims.codeChallenge)) {
+        return { valid: false, reason: "Invalid PKCE code_verifier" };
+      }
+    } else if (method === "PLAIN") {
+      if (!constantTimeEqual(expected.codeVerifier, claims.codeChallenge)) {
+        return { valid: false, reason: "Invalid PKCE code_verifier" };
+      }
+    } else {
+      return { valid: false, reason: "Unsupported PKCE method" };
+    }
+  }
+
+  return { valid: true };
+}
+
+export function signOAuthTokens(clientId: string): {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+} {
+  const now = Math.floor(Date.now() / 1000);
+
+  const accessPayload = Buffer.from(
+    JSON.stringify({
+      sub: clientId,
+      exp: now + OAUTH_ACCESS_TTL_SECONDS,
+      jti: crypto.randomBytes(8).toString("hex"),
+      scope: "mcp:read",
+    }),
+    "utf8"
+  ).toString("base64url");
+
+  const refreshPayload = Buffer.from(
+    JSON.stringify({
+      sub: clientId,
+      exp: now + OAUTH_REFRESH_TTL_SECONDS,
+      jti: crypto.randomBytes(8).toString("hex"),
+      typ: "refresh",
+    }),
+    "utf8"
+  ).toString("base64url");
+
+  return {
+    accessToken: `${accessPayload}.${hmacSign(accessPayload, "mcp-oauth")}`,
+    refreshToken: `${refreshPayload}.${hmacSign(refreshPayload, "mcp-refresh")}`,
+    expiresIn: OAUTH_ACCESS_TTL_SECONDS,
+  };
+}
+
+export function verifyOAuthRefreshToken(
+  refreshToken: string,
+  expectedClientId: string
+): boolean {
+  const parts = refreshToken.split(".");
+  if (parts.length !== 2) return false;
+  const [payloadB64, sig] = parts;
+  if (!payloadB64 || !sig) return false;
+
+  if (!constantTimeEqual(sig, hmacSign(payloadB64, "mcp-refresh"))) {
+    return false;
+  }
+
+  try {
+    const claims = JSON.parse(
+      Buffer.from(payloadB64, "base64url").toString("utf8")
+    ) as { sub?: string; exp?: number; typ?: string };
+    if (claims.typ !== "refresh") return false;
+    if (claims.sub !== expectedClientId) return false;
+    if (!claims.exp || Math.floor(Date.now() / 1000) > claims.exp) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function verifyMcpBearerToken(
+  authHeader: string | null
 ): Promise<{ valid: boolean; clientId?: string; reason?: string }> {
-  const creds = extractClientCredentials(req);
-  if (!creds || !creds.clientId || !creds.clientSecret) {
-    return {
-      valid: false,
-      reason:
-        "Missing MCP credentials. Pass Basic auth, Bearer id:secret, or X-Client-Id & X-Client-Secret headers.",
-    };
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return { valid: false, reason: "Missing Bearer token" };
+  }
+
+  const token = authHeader.slice(7).trim();
+  const parts = token.split(".");
+  if (parts.length !== 2) {
+    return { valid: false, reason: "Malformed token" };
+  }
+
+  const [payloadB64, sig] = parts;
+  if (!payloadB64 || !sig) {
+    return { valid: false, reason: "Malformed token" };
+  }
+
+  if (!constantTimeEqual(sig, hmacSign(payloadB64, "mcp-oauth"))) {
+    return { valid: false, reason: "Invalid token signature" };
+  }
+
+  let claims: { sub?: string; exp?: number };
+  try {
+    claims = JSON.parse(
+      Buffer.from(payloadB64, "base64url").toString("utf8")
+    ) as { sub?: string; exp?: number };
+  } catch {
+    return { valid: false, reason: "Invalid token claims" };
+  }
+
+  if (!claims.sub || !claims.exp) {
+    return { valid: false, reason: "Incomplete token claims" };
+  }
+
+  if (Math.floor(Date.now() / 1000) > claims.exp) {
+    return { valid: false, reason: "Token expired" };
   }
 
   await connectToDatabase();
   const client = await McpClientModel.findOne({
-    clientId: String(creds.clientId),
+    clientId: String(claims.sub),
   })
-    .select("+secretHash")
+    .lean()
     .exec();
 
   if (!client || client.isRevoked) {
-    return {
-      valid: false,
-      reason: client?.isRevoked
-        ? "Client credentials have been revoked"
-        : "Invalid Client ID",
-    };
-  }
-
-  if (!verifyClientSecret(creds.clientSecret, client.secretHash)) {
-    return { valid: false, reason: "Invalid Client Secret" };
+    return { valid: false, reason: "Client revoked or not found" };
   }
 
   void McpClientModel.updateOne(
@@ -144,6 +269,8 @@ export async function recordMcpLog(entry: {
       status: entry.status,
       detail: entry.detail.slice(0, 300),
       ip: (entry.ip ?? "unknown").slice(0, 64),
+      isDeleted: false,
+      deletedAt: null,
     });
   } catch {
     // Never fail primary request on audit log write

@@ -242,7 +242,7 @@ export function McpSettingsApp({ initialAuthenticated }: McpSettingsAppProps) {
                   MCP Connection Credentials
                 </h2>
                 <p className="text-[11px] text-[var(--text-secondary)]">
-                  Direct auth via Basic, Bearer id:secret, or X-Client-Id / X-Client-Secret
+                  Standard OAuth 2.0 (PKCE) — compatible with Gemini Connected Apps
                 </p>
               </div>
             </div>
